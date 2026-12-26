@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.DS_Store
+~$*.xlsx
+.venv/
+
+# outputs of runs made inside the repository (examples)
+outputs/
+
+# packages and portable Python unzipped in the tool folder (delivery)
+tool/packages/
+tool/python/
