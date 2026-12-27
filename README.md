@@ -17,8 +17,12 @@ python main.py <inputs> <outputs> <type>
 
 ## Status
 
-Migration in progress. The phases, the parity strategy with R and the decisions taken are in
-[validation/migration_plan.md](validation/migration_plan.md).
+Migration in progress, phase by phase. Done: phase 0 (foundation: command line, run folder, logs,
+test framework, inventory of the R tool, R reference). The phases, the parity strategy with R and
+the decisions taken are in [validation/migration_plan.md](validation/migration_plan.md).
+
+- Using the tool: [tool/README.md](tool/README.md)
+- Validation (tests, inventory of the R tool, R reference, evidence): [validation/README.md](validation/README.md)
 
 The R reference is the R tool without the Shiny interface, tag `headless-v1.0-evidence` of the
 repository `r_terror_shiny_cancellation`, run under R 3.5.2.

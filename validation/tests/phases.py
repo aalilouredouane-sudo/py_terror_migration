@@ -1,0 +1,101 @@
+"""Migration phases: which tests prove which phase, and which part of the R tool each phase covers.
+
+Single source of the evidence package (validation/build_evidence_package.py) and of TST-004,
+which checks that every test belongs to exactly one phase.
+
+The R coverage of a phase comes from the inventory (validation/inventory/r_classification.py):
+every R section and function whose status names the phase. The rows below ("r_evidence") give,
+for the R elements the phase has migrated or replaced, the tests that prove them.
+
+R statuses (see r_classification.py):
+    Planned (phase N)       not migrated yet: belongs to phase N
+    Replaced (phase N)      same purpose, new design, done in or planned for phase N
+    Dropped (dead code)     never run by the R tool
+    Dropped (decision)      removed on purpose (AoC, weighting 2, spline...)
+    Not migrated (debug)    traces of development
+"""
+
+
+def _ids(prefix, numbers):
+    return [f"{prefix}-{n:03d}" for n in numbers]
+
+
+PHASES = [
+    {
+        "id": 0,
+        "name": "Foundation",
+        "branch": "phase-0-foundation",
+        "scope": (
+            "Project skeleton: entry point main.py (packages installed when missing, run types import / elt / "
+            "yelt / decision-helper, option mapping=yes for the second pass of the custom mapping), dated run "
+            "folder, console and run log, collection of the input problems, CSV reading in any regional format, "
+            "traceable test framework (documented tests, recorded evidence, catalogue, reports, evidence "
+            "package), inventory of the R tool (every file, section and function classified) and the R "
+            "reference (index of the R outputs of the 145 test cases, exposure tables exported from the RData, "
+            "full YELT before downsizing)."
+        ),
+        "python": ["main.py", "requirements.txt", "tc/common/issues.py", "tc/common/logs.py", "tc/common/layout.py",
+                   "tc/common/csv_format.py", "tc/run/orchestration.py", "validation/paths.py",
+                   "validation/run_tests.py", "validation/build_evidence_package.py", "validation/tests/evidence.py",
+                   "validation/tests/phases.py", "validation/inventory/scan_r_tool.py",
+                   "validation/inventory/r_classification.py", "validation/inventory/build_r_inventory.py",
+                   "validation/parity/build_r_reference.py", "validation/parity/dump_r_exposure.R"],
+        "tests": (_ids("TST", [1, 2, 3, 4]) + _ids("APP", [1, 2, 3, 4, 5, 6]) + _ids("LOG", [1, 2])
+                  + _ids("CSV", [1, 2, 3, 4, 5]) + _ids("INV", [1, 2, 3, 4, 5]) + _ids("REF", [1, 2, 3, 4])),
+        # (R element, Python, tests): the R elements replaced in this phase and their evidence
+        "r_evidence": [
+            ("run_*.R hl_script_dir, headless/common.R hl_load_packages / hl_attach_packages",
+             "main.py (folder of the tool, ensure_dependencies)", "APP-003"),
+            ("run_*.R command line", "main.py parse_arguments (run type, mapping=yes)", "APP-001"),
+            ("headless/common.R hl_create_output", "tc/run/orchestration.py resolve_run_dir", "APP-002, APP-005"),
+            ("headless/common.R hl_start_log / hl_stop_log / hl_step / hl_warn / hl_now / hl_format_duration",
+             "tc/common/logs.py, tc/common/issues.py", "LOG-001, LOG-002, APP-002"),
+            ("headless/common.R hl_start_launch, hl_source, hl_persist (error handling of a run)",
+             "tc/run/orchestration.py run", "APP-004, APP-006"),
+            ("CSV inputs read with a fixed separator by fread / read.csv", "tc/common/csv_format.py",
+             "CSV-001..CSV-005"),
+            ("the whole R tool (inventory)", "validation/docs/r_inventory.md", "INV-001..INV-005"),
+            ("R outputs of the 145 test cases, exposure RData, full YELT", "R reference (validation/parity)",
+             "REF-001..REF-004"),
+        ],
+    },
+    {"id": 1, "name": "Inputs and checks", "branch": "phase-1-inputs", "scope": "parameters.xlsx, input reading, "
+     "referentials, every R crash turned into a check.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
+     "industrial sites, Parquet exposure.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
+     "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
+     "TNT, three perils.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
+     "python": [], "tests": [], "r_evidence": []},
+    {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
+     "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "
+     "copied, TC specifics, Decision Helper.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
+     "maps.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "
+     "templates, packaging, documentation, archiving.", "python": [], "tests": [], "r_evidence": []},
+]
+
+
+def phase_of_tests():
+    """{test id: phase id}; a test listed in two phases appears with the last one (TST-004 catches it)."""
+    return {test_id: phase["id"] for phase in PHASES for test_id in phase["tests"]}
+
+
+def r_coverage(phase_id):
+    """Rows (kind, file, element, status, python, note) of the inventory whose status names the phase."""
+    from r_classification import FUNCTIONS, SECTIONS
+
+    marker = f"(phase {phase_id})"
+    rows = []
+    for path, sections in SECTIONS.items():
+        for first, last, what, status, target, note in sections:
+            if status.endswith(marker):
+                rows.append(("section", path, f"lines {first}-{last}: {what}", status, target, note))
+    for (path, name), (status, target, note) in FUNCTIONS.items():
+        if status.endswith(marker):
+            rows.append(("function", path, name, status, target, note))
+    return rows
