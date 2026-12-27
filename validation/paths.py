@@ -18,6 +18,10 @@ taken from the environment variable TC_RSCRIPT, else from the usual install fold
 TC_R_LIBS (library folder of the packages of the R tool) and TC_PANDOC (folder of pandoc, for the
 html maps) are optional.
 
+LibreOffice recalculates the check formulas of the generated workbooks in the tests (Excel
+cannot be driven from a test). Its soffice is taken from TC_SOFFICE, else from the usual
+install folders below.
+
 Importing this module puts the tool and every validation folder on sys.path, so that a script
 of any validation folder imports tc and the other validation scripts by their name.
 A script of a validation sub-folder starts with:
@@ -67,6 +71,24 @@ def rscript():
     if configured:
         return Path(configured)
     for candidate in _RSCRIPT_CANDIDATES:
+        if Path(candidate).is_file():
+            return Path(candidate)
+    return None
+
+
+_SOFFICE_CANDIDATES = (
+    r"C:\Program Files\LibreOffice\program\soffice.exe",
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    "/usr/bin/soffice",
+)
+
+
+def soffice():
+    """Path of LibreOffice's soffice (TC_SOFFICE, else the first usual install folder found), or None."""
+    configured = os.environ.get("TC_SOFFICE")
+    if configured:
+        return Path(configured)
+    for candidate in _SOFFICE_CANDIDATES:
         if Path(candidate).is_file():
             return Path(candidate)
     return None

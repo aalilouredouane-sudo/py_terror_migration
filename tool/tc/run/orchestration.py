@@ -3,7 +3,8 @@
 Order of a run:
     1. create the run folder <outputs>/<type>_<date> and start the run log (logs/run.log);
     2. say on the console what is run, from where, to where;
-    3. check the input folder (exists, holds parameters.xlsx);
+    3. check the input folder (exists, holds parameters.xlsx) and read the sheets of parameters.xlsx
+       of the run type (tc/inputs/settings.py): every problem is listed, the run stops before the step;
     4. run the step (filled phase by phase: import in phase 2, elt in phase 4, yelt in phases 5 to 7,
        decision-helper in phase 7);
     5. write logs/input_checks.csv and say how the run ended.
@@ -26,6 +27,7 @@ from tc import __version__
 from tc.common.issues import IssueLog
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
 from tc.common.logs import close_logging, log_issues, setup_logging
+from tc.inputs.settings import load_settings
 
 RUN_TYPES = ("import", "elt", "yelt", "decision-helper")
 
@@ -34,7 +36,8 @@ EXIT_INPUT_ERRORS = 1
 EXIT_RUN_ERROR = 2
 EXIT_NOT_AVAILABLE = 3
 
-# Step of each run type: a function (inputs_dir, run_dir, log, mapping_done) -> exit code.
+# Step of each run type: a function (settings, run_dir, log, mapping_done) -> exit code,
+# settings being the checked parameters of the run (tc.inputs.settings.Settings).
 # None: not migrated yet; the phase that brings it is given in the message.
 STEPS = {
     "import": None,
@@ -107,6 +110,12 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
                      f"command: {' '.join(sys.argv)}")
 
         check_input_folder(inputs_dir, log)
+        settings = None if log.has_errors else load_settings(inputs_dir, run_type, log)
+        if settings is not None and mapping_done and settings.get("Import", "mapping_mode") != "custom":
+            log.error("CHK-MAPPING-MODE", "import mapping=yes is the second pass of the custom mapping, but the "
+                      "mapping of the sites is not Custom", PARAMETERS_FILE, "sheet Import, Mapping of the sites",
+                      hint="choose Custom (then run import, edit the mapping files, run import mapping=yes), "
+                           "or run import without mapping=yes")
         if log.has_errors:
             code = EXIT_INPUT_ERRORS
         elif STEPS[run_type] is None:
@@ -114,7 +123,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
                       f"(migration phase {PLANNED_PHASE[run_type]})", "command line")
             code = EXIT_NOT_AVAILABLE
         else:
-            code = STEPS[run_type](inputs_dir, run_dir, log, mapping_done)
+            code = STEPS[run_type](settings, run_dir, log, mapping_done)
     except Exception:     # noqa: BLE001 - every unexpected error ends in run.log with its traceback
         logger.debug(traceback.format_exc())
         logger.error("Unexpected error: the run stopped. The detail is at the end of "

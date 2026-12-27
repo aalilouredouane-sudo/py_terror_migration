@@ -59,8 +59,31 @@ PHASES = [
              "REF-001..REF-004"),
         ],
     },
-    {"id": 1, "name": "Inputs and checks", "branch": "phase-1-inputs", "scope": "parameters.xlsx, input reading, "
-     "referentials, every R crash turned into a check.", "python": [], "tests": [], "r_evidence": []},
+    {
+        "id": 1,
+        "name": "Inputs and checks",
+        "branch": "phase-1-inputs",
+        "scope": "parameters.xlsx, input reading, referentials, every R crash turned into a check.",
+        "python": ["tc/inputs/parameters.py", "tc/inputs/settings.py", "tc/inputs/perils.py",
+                   "tc/run/orchestration.py (settings read before the step)", "tc/inputs/referentials.py",
+                   "referentials.xlsx", "validation/parity/build_referentials.py",
+                   "validation/parity/dump_r_referentials.R"],
+        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]),
+        "r_evidence": [
+            ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
+             "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
+            ("run_*.R hl_check_dir / hl_check_file / hl_check_choice / hl_check_numbers, headless/common.R "
+             "hl_common_params (checks of the parameters before the run)", "tc/inputs/settings.py",
+             "SET-001, SET-002, SET-003"),
+            ("icd/1- functions_load_gross_clymene_exposure.R nomenclature_peril (codes and ids of the perils; "
+             "default TE / CF of icd/1 - load_exposure_data_1.R)", "tc/inputs/perils.py, tc/inputs/settings.py",
+             "SET-001, SET-002"),
+            ("www/ (CLYMENE_REFERENCE_TABLES.xlsx, WEIGHTS_DISTRIBUTION.xlsx, Referentiel_villes_osm.csv, "
+             "Structure Lists/list_struct_TE.RData), read_all_sheets, frequency correlation of "
+             "icd/1 - load_exposure_data_1.R lines 43-51", "referentials.xlsx, tc/inputs/referentials.py",
+             "RFD-001, RFD-002"),
+        ],
+    },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
      "industrial sites, Parquet exposure.", "python": [], "tests": [], "r_evidence": []},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "

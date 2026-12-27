@@ -12,6 +12,7 @@ from unittest import mock
 
 import paths
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
+from tc.inputs.parameters import build_parameters_workbook
 from tc.common.logs import get_logger
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
@@ -33,7 +34,13 @@ class RunFolderTest(TraceableTestCase):
         self.root = Path(self._tmp.name)
         self.inputs = self.root / "inputs"
         self.inputs.mkdir()
-        (self.inputs / PARAMETERS_FILE).write_bytes(b"")
+        for folder in ("ofiles", "import_run", "areas"):
+            (self.inputs / folder).mkdir()
+        build_parameters_workbook(self.inputs / PARAMETERS_FILE, values={
+            "General": {"entity": "AXA_GIE", "peril": "Terrorism"},
+            "Import": {"ofiles_folder": "ofiles", "mapping_mode": "Custom"},
+            "ELT": {"import_run": "import_run", "area_folder": "areas"},
+        })
         self.outputs = self.root / "outputs"
         self._console = io.StringIO()
         patcher = mock.patch("sys.stderr", self._console)
@@ -122,7 +129,7 @@ class RunFolderTest(TraceableTestCase):
         Expected: a step raising an error returns 2; run.log holds the traceback with the error text;
             input_checks.csv is still written.
         """
-        def failing_step(inputs_dir, run_dir, log, mapping_done):
+        def failing_step(settings, run_dir, log, mapping_done):
             raise RuntimeError("boom in the step")
 
         run_dir = self.outputs / "crash"
@@ -154,11 +161,12 @@ class RunFolderTest(TraceableTestCase):
         """[APP-006] A run type not migrated yet stops with exit code 3 and says which phase brings it
 
         Purpose: during the migration, a run type that is not there yet must say so plainly; a step,
-            once there, receives the inputs, its run folder and mapping=yes.
+            once there, receives the checked parameters, its run folder and mapping=yes.
         Source: migration plan, section 6 (phases).
         Expected: import returns 3 with RUN-NOT-AVAILABLE naming phase 2 while its step is missing;
-            a step put in place receives mapping_done True for "import mapping=yes" and its exit code is
-            returned.
+            a step put in place receives the settings read from parameters.xlsx (entity AXA_GIE, o-files
+            folder resolved from the input folder), mapping_done True for "import mapping=yes", and its exit
+            code is returned.
         """
         run_dir = self.outputs / "not_available"
         with mock.patch.dict(orchestration.STEPS, {"import": None}):
@@ -170,8 +178,8 @@ class RunFolderTest(TraceableTestCase):
 
         received = {}
 
-        def step(inputs_dir, run_dir, log, mapping_done):
-            received.update(inputs=inputs_dir, run_dir=run_dir, mapping_done=mapping_done)
+        def step(settings, run_dir, log, mapping_done):
+            received.update(settings=settings, run_dir=run_dir, mapping_done=mapping_done)
             return orchestration.EXIT_DONE
 
         run_dir = self.outputs / "pass2"
@@ -180,6 +188,9 @@ class RunFolderTest(TraceableTestCase):
         self.check_equal("exit code of the step", exit_code, orchestration.EXIT_DONE)
         self.check_equal("mapping_done received", received["mapping_done"], True)
         self.check_equal("run folder received", received["run_dir"], run_dir)
+        self.check_equal("entity received", received["settings"].get("General", "entity"), "AXA_GIE")
+        self.check_equal("o-files folder received", received["settings"].get("Import", "ofiles_folder"),
+                         (self.inputs / "ofiles").resolve())
 
 
 class LogsTest(TraceableTestCase):
