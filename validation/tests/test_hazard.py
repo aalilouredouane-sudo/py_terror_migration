@@ -13,6 +13,7 @@ from tc.inputs.hazard import check_hazard_links, read_frequency, read_hazard, re
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.test_areas import MAPPING_OK
 
 # Hazard folders of the R test inputs read by R and by the tool (HAZ-001).
 PARITY_FOLDERS = (
@@ -249,7 +250,7 @@ class HazardTest(TraceableTestCase):
             for name, text in files.items():
                 (inputs / "hazard" / name).write_text(text, encoding="utf-8")
             (inputs / "areas" / ALLOCATION_FILE).write_text(ALLOCATION, encoding="utf-8")
-            (inputs / "Clymene_LoB.csv").write_text("x", encoding="utf-8")
+            (inputs / "Clymene_LoB.csv").write_text(MAPPING_OK, encoding="utf-8")
             build_parameters_workbook(inputs / PARAMETERS_FILE, values={
                 "General": {"entity": "AXA_GIE", "peril": "Terrorism"},
                 "YELT": {"elt_run": "elt_run", "area_folder": "areas", "hazard_folder": "hazard",

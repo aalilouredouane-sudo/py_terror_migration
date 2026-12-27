@@ -5,7 +5,9 @@ What each run type reads (filled through phase 1):
     elt     the area files of the ELT area folder (the allocation is not read by the ELT)
     yelt    YELT_areas_allocation.csv of the YELT area folder; Terrorism with the predefined weights:
             also the area files of that folder (the YELT weights the points of the maps); the frequency and
-            severity files of the hazard folder, matched with the allocation and the severity floor
+            severity files of the hazard folder, matched with the allocation and the severity floor; the
+            Clymene STEC LoB mapping (matched with the LoBs of the ELTs and of the supplementation once the
+            chaining of the runs and the supplementation files are read)
 
 The YELT area folder may be left empty in parameters.xlsx (the area folder of the ELT run): the
 allocation is then read from the ELT run, once the chaining of the runs is in place.
@@ -14,6 +16,7 @@ Every problem is added to the IssueLog; what was read is returned in a dict for 
 """
 
 from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
+from tc.inputs.catfile_mapping import read_catfile_mapping
 from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, YELT_SHEET
 
@@ -65,4 +68,7 @@ def load_run_inputs(settings, referentials, log):
             if data.get("allocation") is not None:
                 check_hazard_links(hazard, data["allocation"], settings.get(YELT_SHEET, "severity_floor"), log,
                                    hazard_folder.name)
+        mapping_file = settings.get(YELT_SHEET, "clymene_mapping_file")
+        if mapping_file is not None:
+            data["catfile_mapping"] = read_catfile_mapping(mapping_file, log)
     return data

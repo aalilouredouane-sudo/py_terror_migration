@@ -69,9 +69,10 @@ PHASES = [
                    "referentials.xlsx", "validation/parity/build_referentials.py",
                    "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
                    "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
-                   "validation/parity/dump_r_hazard.R"],
+                   "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
+                   "validation/parity/dump_r_mapping.R"],
         "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
-                  + _ids("HAZ", [1, 2, 3, 4, 5]),
+                  + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -94,6 +95,9 @@ PHASES = [
              "name), start/0 - inialization_variable.R p_sev / q_sev / q_freq / r_freq (laws), yelt/3 - "
              "yelt_functions.R get_YELT (freqs[[Macro_Zone]], sev[[Sev_type]], severity floor)",
              "tc/inputs/hazard.py, tc/inputs/run_inputs.py", "HAZ-001, HAZ-002, HAZ-003, HAZ-004, HAZ-005"),
+            ("yelt/3 - report_downsizing.R lines 35-36 (mapping read) and 66-75 (supplemented LoBs), "
+             "yelt/3 - report_downsizing_functions.R from_clymene_to_lob_catfile and from_ManMade_to_pool_catfile",
+             "tc/inputs/catfile_mapping.py, tc/inputs/run_inputs.py", "MAP-001, MAP-002, MAP-003, MAP-004"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "

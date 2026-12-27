@@ -58,6 +58,9 @@ GENEVA_MAP = ("V1,lon,lat,PROFILE,WEIGHT\n"
               "3,6.13,46.21,Neutral,_BUS_0.01\n")
 ALLOCATION_OK = "MACRO_zone,CHE,CHE\nArea,Geneva,Zurich\nSev_type,Terror,Terror\nRunID1,0.25,0.75\n"
 
+MAPPING_OK = ("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n"
+              "GS,Property,AXA_GIE,AGENT,GE_83000,PROPERTY_PER,Property_AXA_GIE#PROPERTY_PER#GE_83000#AGENT\n")
+
 
 def _same_text(tool, r_value):
     """A text column of the tool against the R dump: missing written the same way; a column R read as numbers
@@ -359,7 +362,7 @@ class AreasTest(TraceableTestCase):
             areas.mkdir()
             for file_name, text in files.items():
                 (areas / file_name).write_text(text, encoding="utf-8")
-            (inputs / "Clymene_LoB.csv").write_text("x", encoding="utf-8")
+            (inputs / "Clymene_LoB.csv").write_text(MAPPING_OK, encoding="utf-8")
             (inputs / "hazard" / "MM_X_Frequency_CHE.csv").write_text('"","mean","var"\n"1",0.09,0.1027\n',
                                                                      encoding="utf-8")
             (inputs / "hazard" / "MM_X_Severity_Terror.csv").write_text(
