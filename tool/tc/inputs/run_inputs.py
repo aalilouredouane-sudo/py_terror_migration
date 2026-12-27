@@ -4,7 +4,8 @@ What each run type reads (filled through phase 1):
 
     elt     the area files of the ELT area folder (the allocation is not read by the ELT)
     yelt    YELT_areas_allocation.csv of the YELT area folder; Terrorism with the predefined weights:
-            also the area files of that folder (the YELT weights the points of the maps)
+            also the area files of that folder (the YELT weights the points of the maps); the frequency and
+            severity files of the hazard folder, matched with the allocation and the severity floor
 
 The YELT area folder may be left empty in parameters.xlsx (the area folder of the ELT run): the
 allocation is then read from the ELT run, once the chaining of the runs is in place.
@@ -13,6 +14,7 @@ Every problem is added to the IssueLog; what was read is returned in a dict for 
 """
 
 from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
+from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, YELT_SHEET
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
@@ -56,4 +58,11 @@ def load_run_inputs(settings, referentials, log):
                     # a weights file given in the parameters replaces WEIGHTS: its regions are checked in phase 5
                     regions = None if settings.get(YELT_SHEET, "weights_file") else lists["regions"]
                     check_weighted_maps(allocation, areas, lists["cities"], regions, log)
+        hazard_folder = settings.get(YELT_SHEET, "hazard_folder")
+        if hazard_folder is not None:
+            hazard = read_hazard(hazard_folder, log)
+            data["hazard"] = hazard
+            if data.get("allocation") is not None:
+                check_hazard_links(hazard, data["allocation"], settings.get(YELT_SHEET, "severity_floor"), log,
+                                   hazard_folder.name)
     return data

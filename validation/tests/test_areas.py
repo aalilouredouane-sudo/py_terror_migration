@@ -360,6 +360,11 @@ class AreasTest(TraceableTestCase):
             for file_name, text in files.items():
                 (areas / file_name).write_text(text, encoding="utf-8")
             (inputs / "Clymene_LoB.csv").write_text("x", encoding="utf-8")
+            (inputs / "hazard" / "MM_X_Frequency_CHE.csv").write_text('"","mean","var"\n"1",0.09,0.1027\n',
+                                                                     encoding="utf-8")
+            (inputs / "hazard" / "MM_X_Severity_Terror.csv").write_text(
+                '"","sev_param1","sev_param2","sev_param3","size","b1"\n"1",0,250,NA,0.7,NA\n'
+                '"2",0.8,250,150,0.3,20001\n', encoding="utf-8")
             build_parameters_workbook(inputs / PARAMETERS_FILE, values={
                 "General": {"entity": "AXA_GIE", "peril": "Terrorism"},
                 "ELT": {"import_run": "import_run", "area_folder": "areas"},

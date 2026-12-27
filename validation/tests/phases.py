@@ -68,8 +68,10 @@ PHASES = [
                    "tc/run/orchestration.py (settings read before the step)", "tc/inputs/referentials.py",
                    "referentials.xlsx", "validation/parity/build_referentials.py",
                    "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
-                   "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R"],
-        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5]),
+                   "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
+                   "validation/parity/dump_r_hazard.R"],
+        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
+                  + _ids("HAZ", [1, 2, 3, 4, 5]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -88,6 +90,10 @@ PHASES = [
              "1-58 (allocation, area_program, MatchPersoFunction) and 131-220 (weighted maps, CITIES), "
              "yelt/3 - yelt_functions.R get_correlated_frequency (macro zone in the correlation)",
              "tc/inputs/areas.py, tc/inputs/run_inputs.py", "ARE-001, ARE-002, ARE-003, ARE-004, ARE-005"),
+            ("yelt/3 -load_hazard_generators.R lines 70-106 (frequency and severity files, names from the file "
+             "name), start/0 - inialization_variable.R p_sev / q_sev / q_freq / r_freq (laws), yelt/3 - "
+             "yelt_functions.R get_YELT (freqs[[Macro_Zone]], sev[[Sev_type]], severity floor)",
+             "tc/inputs/hazard.py, tc/inputs/run_inputs.py", "HAZ-001, HAZ-002, HAZ-003, HAZ-004, HAZ-005"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
