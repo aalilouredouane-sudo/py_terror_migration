@@ -70,9 +70,10 @@ PHASES = [
                    "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
                    "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
                    "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
-                   "validation/parity/dump_r_mapping.R"],
+                   "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R"],
         "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
-                  + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]),
+                  + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]) + _ids("OFL", [1, 2, 3, 4, 5])
+                  + _ids("NOT", [1, 2]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -98,6 +99,12 @@ PHASES = [
             ("yelt/3 - report_downsizing.R lines 35-36 (mapping read) and 66-75 (supplemented LoBs), "
              "yelt/3 - report_downsizing_functions.R from_clymene_to_lob_catfile and from_ManMade_to_pool_catfile",
              "tc/inputs/catfile_mapping.py, tc/inputs/run_inputs.py", "MAP-001, MAP-002, MAP-003, MAP-004"),
+            ("icd/1 - load_exposure_data_1.R lines 59-72 (www/CLYMENE_OFILE_REFERENCE.xlsx: columns and types), "
+             "74-84 (o-files found by name), 91-180 (fread na.strings = \"NULL\", select)",
+             "tc/inputs/ofiles.py (OFILE_TABLES, find_ofiles, read_ofile), tc/inputs/run_inputs.py",
+             "OFL-001, OFL-002, OFL-003, OFL-004, OFL-005"),
+            ("icd/1 - load_exposure_data_1.R lines 278-287 (Notus cube aggregated per site, dplyr 1.0)",
+             "tc/inputs/ofiles.py (read_notus_cube), tc/inputs/run_inputs.py", "NOT-001, NOT-002, OFL-004"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "

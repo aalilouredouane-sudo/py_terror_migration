@@ -12,6 +12,7 @@ from unittest import mock
 
 import paths
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
+from tc.inputs.ofiles import OFILE_TABLES
 from tc.inputs.parameters import build_parameters_workbook
 from tc.common.logs import get_logger
 from tc.run import orchestration
@@ -38,6 +39,8 @@ class RunFolderTest(TraceableTestCase):
             (self.inputs / folder).mkdir()
         (self.inputs / "areas" / "Geneva.csv").write_text(
             "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Neutral,_EDU_0.006\n", encoding="utf-8")
+        for suffix, columns in OFILE_TABLES.values():          # o-files with their header only
+            (self.inputs / "ofiles" / f"output.{suffix}").write_text(";".join(columns) + "\n", encoding="utf-8")
         build_parameters_workbook(self.inputs / PARAMETERS_FILE, values={
             "General": {"entity": "AXA_GIE", "peril": "Terrorism"},
             "Import": {"ofiles_folder": "ofiles", "mapping_mode": "Custom"},

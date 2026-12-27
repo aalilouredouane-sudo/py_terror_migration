@@ -2,6 +2,9 @@
 
 What each run type reads (filled through phase 1):
 
+    import  the 11 Clymene o-files of the o-file folder: found by the end of their name, their columns checked
+            (the rows are read in phase 2, in a stream with the filters of the import); the Notus cube when
+            given, read and checked (per site B, C, I values, TIV and NIV)
     elt     the area files of the ELT area folder (the allocation is not read by the ELT)
     yelt    YELT_areas_allocation.csv of the YELT area folder; Terrorism with the predefined weights:
             also the area files of that folder (the YELT weights the points of the maps); the frequency and
@@ -18,7 +21,8 @@ Every problem is added to the IssueLog; what was read is returned in a dict for 
 from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
 from tc.inputs.catfile_mapping import read_catfile_mapping
 from tc.inputs.hazard import check_hazard_links, read_hazard
-from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, YELT_SHEET
+from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
+from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, YELT_SHEET
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
 IGNORED_TARGET = "-99"                 # Shortname of the targets left out of the weights (WEIGHT_TARGETS)
@@ -42,7 +46,15 @@ def load_run_inputs(settings, referentials, log):
     lists = _referential_lists(referentials)
     data = {}
 
-    if settings.run_type == "elt":
+    if settings.run_type == "import":
+        folder = settings.get(IMPORT_SHEET, "ofiles_folder")
+        if folder is not None:
+            data["ofile_layouts"] = check_ofile_columns(find_ofiles(folder, log), log)
+        cube = settings.get(IMPORT_SHEET, "notus_cube")
+        if cube is not None:
+            data["notus"] = read_notus_cube(cube, log)
+
+    elif settings.run_type == "elt":
         folder = settings.get(ELT_SHEET, "area_folder")
         if folder is not None:
             data["areas"] = read_areas(folder, log, terrorism=terrorism, industrial=industrial,
