@@ -70,10 +70,11 @@ PHASES = [
                    "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
                    "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
                    "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
-                   "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R"],
+                   "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R",
+                   "tc/inputs/supplementation.py", "validation/parity/dump_r_supplementation.R"],
         "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
                   + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]) + _ids("OFL", [1, 2, 3, 4, 5])
-                  + _ids("NOT", [1, 2]),
+                  + _ids("NOT", [1, 2]) + _ids("SUP", [1, 2, 3, 4, 5]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -105,6 +106,10 @@ PHASES = [
              "OFL-001, OFL-002, OFL-003, OFL-004, OFL-005"),
             ("icd/1 - load_exposure_data_1.R lines 278-287 (Notus cube aggregated per site, dplyr 1.0)",
              "tc/inputs/ofiles.py (read_notus_cube), tc/inputs/run_inputs.py", "NOT-001, NOT-002, OFL-004"),
+            ("supplementation/3 - datatreatment.R (files read, LoBs ordered as the correlation matrix), "
+             "run_yelt.R hl_read_dist_choices (law file), supplementation/3 - random_loss_generator.R lines 84-89 "
+             "and random_loss_generatorF.R reduce_correlation_matrix (matrix with the property)",
+             "tc/inputs/supplementation.py, tc/inputs/run_inputs.py", "SUP-001, SUP-002, SUP-003, SUP-004, SUP-005"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "

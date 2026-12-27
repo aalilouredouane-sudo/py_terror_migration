@@ -10,7 +10,8 @@ What each run type reads (filled through phase 1):
             also the area files of that folder (the YELT weights the points of the maps); the frequency and
             severity files of the hazard folder, matched with the allocation and the severity floor; the
             Clymene STEC LoB mapping (matched with the LoBs of the ELTs and of the supplementation once the
-            chaining of the runs and the supplementation files are read)
+            chaining of the runs is in place); with the supplementation, the files of the supplementation
+            folder (miss factors, correlation with the property correlation, scenarios and laws, custom table)
 
 The YELT area folder may be left empty in parameters.xlsx (the area folder of the ELT run): the
 allocation is then read from the ELT run, once the chaining of the runs is in place.
@@ -22,7 +23,8 @@ from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
 from tc.inputs.catfile_mapping import read_catfile_mapping
 from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
-from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, YELT_SHEET
+from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, SUPPLEMENTATION_SHEET, YELT_SHEET
+from tc.inputs.supplementation import read_supplementation
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
 IGNORED_TARGET = "-99"                 # Shortname of the targets left out of the weights (WEIGHT_TARGETS)
@@ -83,4 +85,8 @@ def load_run_inputs(settings, referentials, log):
         mapping_file = settings.get(YELT_SHEET, "clymene_mapping_file")
         if mapping_file is not None:
             data["catfile_mapping"] = read_catfile_mapping(mapping_file, log)
+        supplementation_folder = settings.get(SUPPLEMENTATION_SHEET, "supplementation_folder")
+        if settings.get(YELT_SHEET, "supplementation") and supplementation_folder is not None:
+            data["supplementation"] = read_supplementation(
+                supplementation_folder, log, settings.get(SUPPLEMENTATION_SHEET, "property_correlation"))
     return data
