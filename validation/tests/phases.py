@@ -67,8 +67,9 @@ PHASES = [
         "python": ["tc/inputs/parameters.py", "tc/inputs/settings.py", "tc/inputs/perils.py",
                    "tc/run/orchestration.py (settings read before the step)", "tc/inputs/referentials.py",
                    "referentials.xlsx", "validation/parity/build_referentials.py",
-                   "validation/parity/dump_r_referentials.R"],
-        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]),
+                   "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
+                   "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R"],
+        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -82,6 +83,11 @@ PHASES = [
              "Structure Lists/list_struct_TE.RData), read_all_sheets, frequency correlation of "
              "icd/1 - load_exposure_data_1.R lines 43-51", "referentials.xlsx, tc/inputs/referentials.py",
              "RFD-001, RFD-002"),
+            ("elt/2 - retreatement_elt_first.R lines 258-293 (area files read), elt/2 - vulnerability_property.R "
+             "lines 955-1050 (map or box, single point and industrial square), yelt/3 - yelt_generation.R lines "
+             "1-58 (allocation, area_program, MatchPersoFunction) and 131-220 (weighted maps, CITIES), "
+             "yelt/3 - yelt_functions.R get_correlated_frequency (macro zone in the correlation)",
+             "tc/inputs/areas.py, tc/inputs/run_inputs.py", "ARE-001, ARE-002, ARE-003, ARE-004, ARE-005"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "

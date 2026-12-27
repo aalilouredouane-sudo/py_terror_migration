@@ -34,10 +34,12 @@ class Settings:
 
     A setting not used with the choices made (e.g. the industrial settings for Terrorism) is None.
     Folders and files are absolute Paths. Choices hold the value used by the tool (e.g. weighting 0).
+    files: input files read and checked before the step (tc/inputs/run_inputs.py), e.g. files["allocation"].
     """
     inputs_dir: Path
     run_type: str
     values: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)
 
     def get(self, sheet, key):
         return self.values.get(sheet, {}).get(key)

@@ -1,0 +1,59 @@
+"""Input files of a run, read and checked after the settings and before the step.
+
+What each run type reads (filled through phase 1):
+
+    elt     the area files of the ELT area folder (the allocation is not read by the ELT)
+    yelt    YELT_areas_allocation.csv of the YELT area folder; Terrorism with the predefined weights:
+            also the area files of that folder (the YELT weights the points of the maps)
+
+The YELT area folder may be left empty in parameters.xlsx (the area folder of the ELT run): the
+allocation is then read from the ELT run, once the chaining of the runs is in place.
+
+Every problem is added to the IssueLog; what was read is returned in a dict for the step.
+"""
+
+from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
+from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, YELT_SHEET
+
+PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
+IGNORED_TARGET = "-99"                 # Shortname of the targets left out of the weights (WEIGHT_TARGETS)
+
+
+def _referential_lists(referentials):
+    """Values of referentials.xlsx the checks of the areas need."""
+    return {
+        "profiles": set(referentials["AREA_PROFILES"]["PROFILE"]),
+        "targets": {str(code) for code in referentials["WEIGHT_TARGETS"]["Shortname"]} - {IGNORED_TARGET},
+        "cities": dict(zip(referentials["CITIES"]["Name"], referentials["CITIES"]["Continent"])),
+        "regions": set(referentials["WEIGHTS"]["Region"]),
+        "countries": list(referentials.frequency_correlation.columns),
+    }
+
+
+def load_run_inputs(settings, referentials, log):
+    """Read and check the input files of the run type of settings; returns {name: what was read}."""
+    terrorism = settings.peril == "Terrorism"
+    industrial = settings.get(GENERAL_SHEET, "conflagration_type") == 2
+    lists = _referential_lists(referentials)
+    data = {}
+
+    if settings.run_type == "elt":
+        folder = settings.get(ELT_SHEET, "area_folder")
+        if folder is not None:
+            data["areas"] = read_areas(folder, log, terrorism=terrorism, industrial=industrial,
+                                       known_profiles=lists["profiles"], known_targets=lists["targets"])
+
+    elif settings.run_type == "yelt":
+        folder = settings.get(YELT_SHEET, "area_folder")
+        if folder is not None:
+            allocation = read_allocation(folder, log, frequency_countries=lists["countries"] if terrorism else None)
+            data["allocation"] = allocation
+            if terrorism and settings.get(YELT_SHEET, "weighting") == PREDEFINED_WEIGHTS:
+                areas = read_areas(folder, log, terrorism=True, known_profiles=lists["profiles"],
+                                   known_targets=lists["targets"])
+                data["areas"] = areas
+                if allocation is not None:
+                    # a weights file given in the parameters replaces WEIGHTS: its regions are checked in phase 5
+                    regions = None if settings.get(YELT_SHEET, "weights_file") else lists["regions"]
+                    check_weighted_maps(allocation, areas, lists["cities"], regions, log)
+    return data

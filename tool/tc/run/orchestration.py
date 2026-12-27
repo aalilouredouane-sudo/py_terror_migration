@@ -4,7 +4,9 @@ Order of a run:
     1. create the run folder <outputs>/<type>_<date> and start the run log (logs/run.log);
     2. say on the console what is run, from where, to where;
     3. check the input folder (exists, holds parameters.xlsx) and read the sheets of parameters.xlsx
-       of the run type (tc/inputs/settings.py): every problem is listed, the run stops before the step;
+       of the run type (tc/inputs/settings.py), then read and check the input files of the run type
+       (tc/inputs/run_inputs.py, with referentials.xlsx): every problem is listed, the run stops before
+       the step;
     4. run the step (filled phase by phase: import in phase 2, elt in phase 4, yelt in phases 5 to 7,
        decision-helper in phase 7);
     5. write logs/input_checks.csv and say how the run ended.
@@ -27,9 +29,12 @@ from tc import __version__
 from tc.common.issues import IssueLog
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
 from tc.common.logs import close_logging, log_issues, setup_logging
+from tc.inputs.referentials import ReferentialsError, default_referentials_path, read_referentials
+from tc.inputs.run_inputs import load_run_inputs
 from tc.inputs.settings import load_settings
 
 RUN_TYPES = ("import", "elt", "yelt", "decision-helper")
+TOOL_DIR = Path(__file__).resolve().parents[2]          # the folder of main.py and referentials.xlsx
 
 EXIT_DONE = 0
 EXIT_INPUT_ERRORS = 1
@@ -70,6 +75,17 @@ def check_input_folder(inputs_dir, log):
     if not (inputs_dir / PARAMETERS_FILE).is_file():
         log.error("CHK-PARAMETERS-FILE", f"{PARAMETERS_FILE} is missing from the input folder {inputs_dir}",
                   PARAMETERS_FILE, hint=f"copy templates/{PARAMETERS_FILE} into the input folder and fill it in")
+
+
+def load_referentials(log, path=None):
+    """referentials.xlsx of the tool (next to main.py); None and an error when it cannot be read."""
+    path = path or default_referentials_path(TOOL_DIR)
+    try:
+        return read_referentials(path)
+    except (ReferentialsError, OSError, ValueError) as error:
+        log.error("CHK-REFERENTIALS", f"the referentials of the tool cannot be read: {error}", path.name,
+                  hint="put back the referentials.xlsx delivered with the tool, next to main.py")
+        return None
 
 
 def write_checks(path, log):
@@ -116,6 +132,10 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
                       "mapping of the sites is not Custom", PARAMETERS_FILE, "sheet Import, Mapping of the sites",
                       hint="choose Custom (then run import, edit the mapping files, run import mapping=yes), "
                            "or run import without mapping=yes")
+        if not log.has_errors:
+            referentials = load_referentials(log)
+            if referentials is not None:
+                settings.files = load_run_inputs(settings, referentials, log)
         if log.has_errors:
             code = EXIT_INPUT_ERRORS
         elif STEPS[run_type] is None:

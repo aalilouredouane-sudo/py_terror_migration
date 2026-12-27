@@ -36,6 +36,8 @@ class RunFolderTest(TraceableTestCase):
         self.inputs.mkdir()
         for folder in ("ofiles", "import_run", "areas"):
             (self.inputs / folder).mkdir()
+        (self.inputs / "areas" / "Geneva.csv").write_text(
+            "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Neutral,_EDU_0.006\n", encoding="utf-8")
         build_parameters_workbook(self.inputs / PARAMETERS_FILE, values={
             "General": {"entity": "AXA_GIE", "peril": "Terrorism"},
             "Import": {"ofiles_folder": "ofiles", "mapping_mode": "Custom"},
