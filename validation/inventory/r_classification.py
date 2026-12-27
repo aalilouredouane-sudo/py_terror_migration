@@ -1,0 +1,501 @@
+"""Classification of every R file, code section and function of the R tool: where it goes in the
+Python tool, in which migration phase, or why it is not migrated.
+
+Read together with scan_r_tool.py (the facts: files, functions, callers, live or dead). The tests
+of the inventory (validation/tests/test_inventory.py) check that:
+    - every R file has a status;
+    - in every live file, every code line outside the functions belongs to exactly one section;
+    - every top-level R function has a status, and no classified function is missing from the scan;
+    - a function or file the scan finds dead is never "Planned" (it would migrate dead code).
+docs/r_inventory.md is generated from this module and the scan (build_r_inventory.py).
+
+Statuses:
+    Planned (phase N)       to migrate in phase N (target: Python module planned)
+    Replaced (phase N)      same purpose, new design, done in or planned for phase N (the reason is given)
+    Dropped (dead code)     never run by the R tool (the scan finds no live caller, or the file is never loaded)
+    Dropped (decision)      removed on purpose, the decision is given (AoC, weighting 2, spline...)
+    Not migrated (debug)    traces of development (timing, memory listing, commented saves)
+
+Tags used in the notes:
+    AoC        analysis of change: post-migration topic (decision of 2026-12-26), every branch where
+               id_run is not "Central" or AOC == "Yes" is left out
+    DEC-xx     decisions recorded in KNOWN_ISSUES.md of the R tool
+    TODO-DOC   to check against the Clymene documentation after the migration
+"""
+
+PLANNED = "Planned (phase {})"
+REPLACED = "Replaced (phase {})"
+DEAD = "Dropped (dead code)"
+DECISION = "Dropped (decision)"
+DEBUG = "Not migrated (debug)"
+
+AOC = "AoC: post-migration topic, left out"
+
+
+def planned(phase):
+    return PLANNED.format(phase)
+
+
+def replaced(phase):
+    return REPLACED.format(phase)
+
+
+# ------------------------------------------------------------------------------------------ files
+# path -> (status of the file, note). A live file's status is "Live": its sections and functions
+# carry the classification.
+LIVE = "Live"
+FILES = {
+    "run_import.R": (LIVE, "runner of the import step (headless layer)"),
+    "run_elt.R": (LIVE, "runner of the ELT step (headless layer)"),
+    "run_yelt.R": (LIVE, "runner of the YELT step, with the supplementation (headless layer)"),
+    "run_visualisation.R": (LIVE, "runner of the maps (headless layer)"),
+    "headless/common.R": (LIVE, "shared code of the runners: parameters, output folder, log, packages"),
+    "headless/DistributionS4_fallback.R": (
+        LIVE, "recoded stand-in of the AXA package DistributionS4 (not available outside AXA): the "
+              "laws used by the supplementation; the multiline tool has ported them"),
+    "start/0 - inialization_variable.R": (LIVE, "global constants and the hazard laws (frequency, TNT severity)"),
+    "start/0 - functions_load_gross_clymene_exposure.R": (
+        LIVE, "Excel reading and the Clymene peril nomenclature"),
+    "start/0 - functions_vulnerability.R": (
+        LIVE, "mixes physics (distances, blast, damage curves), ELT engine, net loss and exposure reports: "
+              "split by step in Python"),
+    "start/0 - niv_aoc_last_year.R": (DEAD, "never loaded by the runners; NIV of year N-1 for the AoC (" + AOC + ")"),
+    "icd/1 - load_exposure_data_1.R": (LIVE, "import: o-files, values, NIV, mapping files"),
+    "icd/1 - load_mapped_data.R": (LIVE, "import: reads the mapping files back, saves the exposure"),
+    "icd/1- functions_load_gross_clymene_exposure.R": (
+        DEAD, "never loaded: older copy of start/0 - functions_load_gross_clymene_exposure.R"),
+    "elt/2 - advance_inputs.R": (LIVE, "TNT charges and impact distance of each peril"),
+    "elt/2 - retreatement_elt_first.R": (LIVE, "ELT inputs: exposure, referential, areas"),
+    "elt/2 - vulnerability_property.R": (LIVE, "ELT: grids, exposed sites, losses per point and TNT"),
+    "yelt/3 - retreatement_yelt_first.R": (LIVE, "YELT inputs: referential, ELTs"),
+    "yelt/3 -load_hazard_generators.R": (LIVE, "YELT inputs: frequency and severity files"),
+    "yelt/3 - yelt_generation.R": (LIVE, "YELT: allocation, weights, simulation call"),
+    "yelt/3 - yelt_functions.R": (LIVE, "YELT simulation engine"),
+    "yelt/3 - random_loss_generatorF.R": (LIVE, "correlated sampling, used by the YELT and the supplementation"),
+    "yelt/3 - report_downsizing.R": (LIVE, "downsizing, catfiles, result report"),
+    "yelt/3 - report_downsizing_functions.R": (LIVE, "AEP / OEP per LoB, segment and city; catfile formats"),
+    "supplementation/3 - generalfunctions.R": (LIVE, "supplementation helpers (multiline code)"),
+    "supplementation/3 - datatreatment.R": (LIVE, "supplementation inputs (multiline format)"),
+    "supplementation/3 - fit_frequency.R": (LIVE, "supplementation frequency"),
+    "supplementation/3 - fit_scenar_param.R": (LIVE, "supplementation calibration driver"),
+    "supplementation/3 - fit_scenar.R": (LIVE, "supplementation fit of each LoB on its 2 scenarios"),
+    "supplementation/3 - fit_scenar_poisson.R": (LIVE, "fits under a Poisson frequency"),
+    "supplementation/3 - fit_scenar_negbin.R": (LIVE, "fits under a negative binomial frequency"),
+    "supplementation/3 - fit_custom.R": (LIVE, "custom LoBs (percentile tables)"),
+    "supplementation/3 - random_loss_generator.R": (LIVE, "simulation of the supplemented LoBs, insertion in the YELT"),
+    "supplementation/3 - random_loss_generatorF.R": (
+        DEAD, "never loaded: older copy of yelt/3 - random_loss_generatorF.R"),
+    "supplementation/3 - save_inputs.R": (LIVE, "copies the supplementation inputs to the outputs"),
+    "supplementation/3 - scenar_graphicalfunctions.R": (LIVE, "plots of the scenario fits"),
+    "supplementation/3 - aoc_supplementation.R": (DEAD, "never loaded: supplementation of the AoC steps (" + AOC + ")"),
+    "data_visualisation/4 - inputs_exposure_visualisation_retreatment.R": (LIVE, "maps: exposure inputs"),
+    "data_visualisation/4 - exposure_visualisation.R": (LIVE, "maps: exposed sites"),
+    "data_visualisation/4 - inputs_ELT_visualisation_retreatment.R": (LIVE, "maps: ELT inputs"),
+    "data_visualisation/4 - TNT_cost_visualisation.R": (LIVE, "maps: loss per grid point and TNT"),
+    "data_visualisation/4 - TNT_cost_visualisation_indus.R": (LIVE, "maps: loss per industrial site"),
+    "data_visualisation/4 - inputs_weighted_map_visualisation_retreatment.R": (LIVE, "maps: weighted map inputs"),
+    "data_visualisation/4 - weighted_maps_visualisation.R": (LIVE, "maps: weight of each grid point"),
+}
+
+# ---------------------------------------------------------------------------------------- sections
+# Code outside the functions of each live file, by line range (first, last, both included).
+# path -> list of (first, last, what, status, python target, note)
+SECTIONS = {
+    "run_import.R": [
+        (1, 120, "command line, parameter file, checks, output folder, log", replaced(1),
+         "main.py, tc/inputs/parameters.py, tc/run/orchestration.py", "parameters.xlsx (sheet Import) instead of a CSV"),
+        (121, 174, "global variables of the Shiny server, sourcing of the import scripts, pass 1 / pass 2",
+         replaced(2), "tc/exposure/run.py", "import, then import mapping=yes (decision of 2026-12-26)"),
+    ],
+    "run_elt.R": [
+        (1, 70, "command line, parameter file, checks, output folder, log", replaced(1),
+         "main.py, tc/inputs/parameters.py, tc/run/orchestration.py", "parameters.xlsx (sheet ELT)"),
+        (71, 152, "global variables of the Shiny server, sourcing of the ELT scripts", replaced(4),
+         "tc/elt/run.py", "id_run = Central, AOC = No: the only path migrated"),
+    ],
+    "run_yelt.R": [
+        (1, 149, "command line, parameter file, checks, supplementation choices, output folder, log",
+         replaced(1), "main.py, tc/inputs/parameters.py, tc/run/orchestration.py",
+         "parameters.xlsx (sheet YELT); law of each fitted LoB from the distributions file (decision of 2026-12-25)"),
+        (150, 247, "global variables of the Shiny server, sourcing of the YELT scripts", replaced(5),
+         "tc/simulation/run.py", "hl_persist works around the rm(list=ls()) of report_downsizing.R: not needed"),
+        (248, 436, "supplementation: tab and button of the Shiny server, replayed", replaced(7),
+         "tc/supplementation/run.py", "one call instead of the replay of the Shiny events"),
+    ],
+    "run_visualisation.R": [
+        (1, 118, "command line, parameter file, maps of the chosen kind", replaced(8),
+         "tc/reporting/maps.py", "no separate step: the maps go into the report of each run (decision of 2026-12-25)"),
+    ],
+    "headless/common.R": [
+        (1, 369, "package list, parameter reading, output folder, log, sourcing of the start scripts",
+         replaced(0), "main.py (packages), tc/common/logs.py, tc/run/orchestration.py",
+         "the parameter reading itself is phase 1 (parameters.xlsx)"),
+    ],
+    "headless/DistributionS4_fallback.R": [
+        (1, 1433, "S4 classes and methods of the severity and frequency laws", replaced(7),
+         "tc/supplementation/ (copy of the multiline port of DistributionS4)",
+         "the multiline port is proven against R; the real DistributionS4 is checked on the AXA PC (ENV-01)"),
+    ],
+    "start/0 - inialization_variable.R": [
+        (1, 15, "global options and constants: metric names, decimal mark, catfile_target_size = 50 000",
+         planned(5), "tc/common/constants.py", "catfile size fixed at 50 000 becomes a check (YELT-21)"),
+        (16, 219, "functions only (see the functions)", planned(5), "-", ""),
+    ],
+    "start/0 - functions_load_gross_clymene_exposure.R": [
+        (1, 147, "functions only (see the functions)", planned(1), "-", ""),
+    ],
+    "start/0 - functions_vulnerability.R": [
+        (1, 1306, "functions only (see the functions)", planned(3), "-", ""),
+    ],
+    "icd/1 - load_exposure_data_1.R": [
+        (1, 17, "sourcing of the functions, working folder", replaced(2), "tc/exposure/run.py", ""),
+        (18, 38, "Clymene peril of the run and its parents / children", planned(2), "tc/exposure/perils.py", ""),
+        (39, 53, "Clymene referential; terrorism frequency correlation matrix cleaned", planned(1),
+         "tc/inputs/referentials.py", "referentials.xlsx (phase 1 proposal)"),
+        (54, 73, "column names and types of the o-files", replaced(1), "tc/inputs/ofiles.py (schema in the code)",
+         "CLYMENE_OFILE_REFERENCE.xlsx becomes a schema in the code"),
+        (74, 186, "the 11 o-files read and filtered on the peril, the layers, the contracts, the exclusions",
+         planned(2), "tc/exposure/ofiles.py", "polars; LAYER_COVERED_PERIL kept only for the import"),
+        (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
+        (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
+                   "default STEC_LOB / SEGMENT / MULTISITE", planned(2), "tc/exposure/sites.py",
+         "TODO-DOC: the coverage split (Alpha, Beta) is hard coded per LobTypeId although the LOB sheet of the "
+         "referential has alpha / beta columns"),
+        (261, 297, "NIV: financial conditions, or the Notus cube (AXA XL); pre-mapping exposure summary",
+         planned(2), "tc/exposure/financial.py, tc/exposure/notus.py",
+         "TODO-DOC: the Notus cube is merged with an inner join: a site missing from the cube is dropped silently"),
+        (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
+         planned(2), "tc/exposure/mapping.py", "pass 1 also saves the exposure (Parquet) for import mapping=yes"),
+    ],
+    "icd/1 - load_mapped_data.R": [
+        (1, 88, "mapping files read back, checked complete, merged on the sites; structure and geocoding mapped; "
+                "exposure saved (RData)", planned(2), "tc/exposure/mapping.py, tc/exposure/store.py",
+         "inner join on the mapping files (sites missing from them are dropped: IMP-03 / IMP-04 become checks); "
+         "RData replaced by Parquet"),
+    ],
+    "elt/2 - advance_inputs.R": [
+        (1, 35, "TNT charges simulated (resolution) and impact distance per peril", planned(3),
+         "tc/vulnerability/charges.py", "ELT-02"),
+    ],
+    "elt/2 - retreatement_elt_first.R": [
+        (1, 69, "exposure loaded from the import (RData), referential, structure and geocoding mapping",
+         planned(4), "tc/elt/inputs.py", "Parquet read by columns (section 3.1 of the plan)"),
+        (70, 257, "areas of the AoC steps (old and new maps)", DECISION, "-", AOC),
+        (258, 293, "areas read (one CSV per area), copied to the outputs", planned(1), "tc/inputs/areas.py", ""),
+    ],
+    "elt/2 - vulnerability_property.R": [
+        (1, 17, "macro LoBs not modelled removed (e.g. motor)", planned(4), "tc/elt/inputs.py", "IMP-13"),
+        (18, 22, "structure lists of the terrorism damage curves (RData)", replaced(1),
+         "tc/inputs/referentials.py", "list_struct_TE.RData becomes a table"),
+        (23, 34, "modelled exposure summary, written for the AoC steps only", DECISION, "-",
+         AOC + "; the standard run never writes it"),
+        (35, 50, "multisite and badly geocoded sites left out, exposure restricted, impact distances, segments",
+         planned(4), "tc/elt/inputs.py", ""),
+        (51, 954, "grids and exposed sites of the AoC steps (8 copies of the same code)", DECISION, "-", AOC),
+        (955, 1104, "area grids (map points or square grid, industrial square), exposed sites per area "
+                    "(rectangle widened by the impact distance)", planned(4), "tc/elt/grid.py, tc/elt/exposure.py",
+         "same filter as R + distance control on all sites (plan 3.2)"),
+        (1105, 1121, "ELT output folders (Central and AoC)", replaced(4), "tc/common/layout.py", "Central only"),
+        (1122, 1137, "number of cores, memory listing, data.table threads", replaced(4), "tc/elt/parallel.py",
+         "list_obj_sizes is a debug trace"),
+        (1138, 1329, "per area: batches of grid points, losses computed in parallel (temporary CSV files, merged), "
+                     "ELT written", planned(4), "tc/elt/losses.py, tc/elt/parallel.py",
+         "no temporary CSV: results gathered in memory in a fixed order"),
+    ],
+    "yelt/3 - retreatement_yelt_first.R": [
+        (1, 15, "Clymene referential; terrorism frequency correlation matrix", planned(1), "tc/inputs/referentials.py", ""),
+        (16, 62, "ELTs read, WEIGHT / PROFILE added, segment and LoB columns", planned(5), "tc/simulation/inputs.py",
+         "YELT-20: ELT columns must match"),
+        (63, 87, "areas copied to the outputs, per AoC step", DECISION, "-", AOC),
+        (88, 100, "ELTs copied to the outputs (Central)", planned(5), "tc/simulation/inputs.py", ""),
+        (101, 160, "areas of the AoC step 2 (old weights, new maps)", DECISION, "-", AOC),
+    ],
+    "yelt/3 -load_hazard_generators.R": [
+        (1, 68, "hazard of the AoC steps 4 and 5", DECISION, "-", AOC),
+        (69, 125, "frequency and severity files read per macro zone and severity type, tested, copied",
+         planned(1), "tc/inputs/hazard.py", "YELT-16: zero frequency becomes a check"),
+    ],
+    "yelt/3 - yelt_generation.R": [
+        (1, 59, "weight referential, allocation of the areas to the RunIDs and macro zones", planned(5),
+         "tc/simulation/allocation.py", "MatchPersoFunction: exact float match of cut_area"),
+        (60, 99, "input parameters saved per AoC step", DECISION, "-", AOC),
+        (100, 130, "constants (number of trials, return periods), output folders", planned(5),
+         "tc/simulation/run.py", ""),
+        (131, 220, "weighting 0 (equiprobable) and 1 (weights of the OSM referential)", planned(5),
+         "tc/simulation/weights.py", ""),
+        (221, 289, "weighting 2 (from the area profiles)", DECISION, "-", "DEC-01: does not work (YELT-11 / YELT-12)"),
+        (290, 324, "YELT simulated (seed 0), convergence seeds disabled, ELT columns cleaned", planned(5),
+         "tc/simulation/yelt.py", "the 9 convergence seeds stay out (decision of 2026-12-25)"),
+    ],
+    "yelt/3 - yelt_functions.R": [
+        (1, 462, "functions only (see the functions)", planned(5), "-", ""),
+    ],
+    "yelt/3 - random_loss_generatorF.R": [
+        (1, 236, "functions only (see the functions)", planned(5), "-", ""),
+    ],
+    "yelt/3 - report_downsizing.R": [
+        (1, 36, "start: mapping of the LoBs saved", planned(6), "tc/downsizing/run.py", ""),
+        (37, 290, "per RunID: yearly losses, full-size metrics and validation files (supplementation included)",
+         planned(6), "tc/downsizing/metrics.py", "AoC branches inside are left out (" + AOC + ")"),
+        (291, 965, "per macro zone: downsizing to 50 000 years, catfiles per segment, pool and Clymene LoBs, "
+                   "AEP / OEP checks", planned(6), "tc/downsizing/downsizing.py, tc/downsizing/catfiles.py",
+         "AoC branches inside are left out"),
+        (966, 1017, "input parameters saved per AoC step", DECISION, "-", AOC),
+        (1018, 1071, "AoC results per LoB", DECISION, "-", AOC),
+        (1072, 1470, "result report workbook: AEP / OEP, hazard, cities, per LoB, convergence and correlation checks",
+         planned(8), "tc/reporting/result_report.py", "AoC template parts left out"),
+        (1471, 1480, "AoC template completed", DECISION, "-", AOC),
+    ],
+    "yelt/3 - report_downsizing_functions.R": [
+        (1, 214, "functions only (see the functions)", planned(6), "-", ""),
+    ],
+    "supplementation/3 - generalfunctions.R": [
+        (1, 108, "functions only (see the functions)", planned(7), "-", ""),
+    ],
+    "supplementation/3 - datatreatment.R": [
+        (1, 110, "supplementation input files read (multiline format, English / French / German)",
+         replaced(7), "tc/supplementation/inputs.py (copy of the multiline reading)",
+         "regional format detected automatically, as in the multiline tool"),
+    ],
+    "supplementation/3 - fit_frequency.R": [
+        (1, 63, "frequency of the supplemented LoBs", replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
+    ],
+    "supplementation/3 - fit_scenar_param.R": [
+        (1, 50, "calibration driver: output folders, settings", replaced(7), "tc/supplementation/calibration.py", ""),
+        (51, 84, "calibration saved per AoC step", DECISION, "-", AOC + " (the Central branch is kept)"),
+        (85, 101, "fitted and custom LoBs calibrated", replaced(7), "tc/supplementation/calibration.py", ""),
+    ],
+    "supplementation/3 - fit_scenar.R": [
+        (1, 315, "fit of each LoB on its 2 scenarios with the chosen law, plots, error tables",
+         replaced(7), "tc/supplementation/severity.py (multiline)", "Decision Helper as in the multiline tool"),
+    ],
+    "supplementation/3 - fit_scenar_poisson.R": [
+        (1, 569, "functions only (see the functions)", replaced(7), "-", ""),
+    ],
+    "supplementation/3 - fit_scenar_negbin.R": [
+        (1, 474, "functions only (see the functions)", replaced(7), "-", ""),
+    ],
+    "supplementation/3 - fit_custom.R": [
+        (1, 62, "custom LoBs: percentile tables", replaced(7), "tc/supplementation/custom.py (multiline)",
+         "YELT-24: one custom LoB only in R"),
+        (63, 96, "custom fits saved per AoC step", DECISION, "-", AOC + " (the Central branch is kept)"),
+        (97, 100, "clean-up", replaced(7), "-", ""),
+    ],
+    "supplementation/3 - random_loss_generator.R": [
+        (1, 287, "simulation of the supplemented LoBs per RunID, correlated with the property total, inserted "
+                 "in the YELT by rank", planned(7), "tc/supplementation/insertion.py", "YELT-07: several RunIDs"),
+    ],
+    "supplementation/3 - save_inputs.R": [
+        (1, 23, "supplementation inputs copied to the outputs", replaced(1), "tc/run/orchestration.py (inputs snapshot)", ""),
+    ],
+    "supplementation/3 - scenar_graphicalfunctions.R": [
+        (1, 113, "functions only (see the functions)", replaced(8), "-", ""),
+    ],
+    "data_visualisation/4 - inputs_exposure_visualisation_retreatment.R": [
+        (1, 125, "exposure inputs of the maps", replaced(8), "tc/reporting/maps.py", "reads the import outputs"),
+    ],
+    "data_visualisation/4 - exposure_visualisation.R": [
+        (1, 74, "map of the exposed sites", replaced(8), "tc/reporting/maps.py", "folium, as py_osm_maps"),
+    ],
+    "data_visualisation/4 - inputs_ELT_visualisation_retreatment.R": [
+        (1, 47, "ELT inputs of the maps", replaced(8), "tc/reporting/maps.py", ""),
+    ],
+    "data_visualisation/4 - TNT_cost_visualisation.R": [
+        (1, 54, "map of the loss per grid point and TNT", replaced(8), "tc/reporting/maps.py", ""),
+    ],
+    "data_visualisation/4 - TNT_cost_visualisation_indus.R": [
+        (1, 80, "map of the loss per industrial site", replaced(8), "tc/reporting/maps.py", ""),
+    ],
+    "data_visualisation/4 - inputs_weighted_map_visualisation_retreatment.R": [
+        (1, 29, "inputs of the weighted maps", replaced(8), "tc/reporting/maps.py", ""),
+    ],
+    "data_visualisation/4 - weighted_maps_visualisation.R": [
+        (1, 138, "map of the weight of each grid point", replaced(8), "tc/reporting/maps.py", "VIS-01"),
+    ],
+}
+
+# --------------------------------------------------------------------------------------- functions
+# Top-level functions (nested ones follow their parent). (path, name) -> (status, target, note)
+_RUNNER_DIR = "hl_script_dir"
+FUNCTIONS = {
+    # runners and headless layer
+    **{(runner, _RUNNER_DIR): (replaced(0), "main.py", "folder of the tool")
+       for runner in ("run_import.R", "run_elt.R", "run_yelt.R", "run_visualisation.R")},
+    ("run_yelt.R", "hl_read_dist_choices"): (replaced(7), "tc/supplementation/inputs.py", "law of each fitted LoB"),
+    ("run_yelt.R", "hl_fitted_lobs"): (replaced(7), "tc/supplementation/inputs.py", ""),
+    ("run_yelt.R", "hl_get_dist_choice"): (replaced(7), "tc/supplementation/inputs.py", ""),
+    ("run_yelt.R", "hl_tab_suppp"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny tab"),
+    ("run_yelt.R", "supplementation_action"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny button"),
+    ("run_yelt.R", "hl_suppp_button"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny button"),
+    **{("headless/common.R", name): (replaced(0), target, note) for name, target, note in (
+        ("hl_load_packages", "main.py ensure_dependencies", ""),
+        ("hl_attach_packages", "main.py ensure_dependencies", ""),
+        ("hl_read_params", "tc/inputs/parameters.py (phase 1)", "parameters.xlsx"),
+        ("hl_get", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_get_bool", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_check_numbers", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_check_choice", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_check_dir", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_check_file", "tc/inputs/parameters.py (phase 1)", ""),
+        ("hl_create_output", "tc/run/orchestration.py resolve_run_dir", ""),
+        ("hl_now", "tc/common/logs.py", ""),
+        ("hl_step", "tc/common/logs.py", ""),
+        ("hl_warn", "tc/common/logs.py, tc/common/issues.py", ""),
+        ("hl_source", "-", "no sourcing in Python"),
+        ("hl_format_duration", "tc/common/logs.py", ""),
+        ("hl_start_log", "tc/common/logs.py setup_logging", ""),
+        ("hl_stop_log", "tc/common/logs.py close_logging", ""),
+        ("hl_persist", "-", "works around rm(list=ls()) of report_downsizing.R"),
+        ("hl_copy_params", "tc/run/orchestration.py (inputs snapshot, phase 1)", ""),
+        ("hl_start_launch", "tc/run/orchestration.py", "replay of the Shiny start-up"),
+        ("hl_common_params", "tc/inputs/parameters.py (phase 1)", ""),
+    )},
+
+    # DistributionS4 fallback: what the supplementation uses comes from the multiline port
+    **{("headless/DistributionS4_fallback.R", name): (replaced(7), "tc/supplementation/laws.py (multiline port)", "")
+       for name in (".tc_positional_init", "qgpd", "get.mean", "get.var", "get.quantile", "get.parameter",
+                    "get.cdf", "get.OEP.fct", "get.Inv.fmgf", "get.RP.fct", "get.fmgf", "get.simulated.losses",
+                    "fit.MME.GPareto", "is.square.matrix", "is.symmetric.matrix", "is.positive.semi.definite",
+                    "quantile.f")},
+    **{("headless/DistributionS4_fallback.R", name): (DEAD, "-", "not called by the TC tool")
+       for name in ("qpareto", "get.L.fct", "get.min.RP", "get.OEP.table", "get.simulated.OEP.AEP", "read.distr",
+                    "fit.MME.lnorm", "fit.MME.Weibull", "fit.MME.RTPareto", "fit.MLE.lnorm", "fit.MLE.Weibull",
+                    "fit.MLE.RTPareto", "fit.MLE.GPareto")},
+
+    # start/0 - inialization_variable.R
+    ("start/0 - inialization_variable.R", "list_obj_sizes"): (DEBUG, "-", "memory listing printed during the ELT"),
+    ("start/0 - inialization_variable.R", "set_colclass"): (
+        DEAD, "-", "overwritten by the copy of start/0 - functions_load_gross_clymene_exposure.R, sourced later"),
+    ("start/0 - inialization_variable.R", "usePackage"): (DEAD, "-", ""),
+    ("start/0 - inialization_variable.R", "Summary_of_Input_parameters.addNew"): (
+        DEAD, "-", "overwritten by the copy of supplementation/3 - generalfunctions.R, sourced later"),
+    ("start/0 - inialization_variable.R", "p_sev"): (planned(5), "tc/hazard/severity.py", "cdf of the TNT mixture"),
+    ("start/0 - inialization_variable.R", "q_sev"): (planned(5), "tc/hazard/severity.py",
+                                                     "quantile of the TNT mixture (uniform + GPD), floor and cap"),
+    ("start/0 - inialization_variable.R", "r_sev"): (planned(1), "tc/inputs/hazard.py", "used to test the severity file"),
+    ("start/0 - inialization_variable.R", "OEP_"): (DEAD, "-", ""),
+    ("start/0 - inialization_variable.R", "OEP_inv_"): (DEAD, "-", ""),
+    ("start/0 - inialization_variable.R", "fit.MME.nbinom"): (
+        DEAD, "-", "overwritten by the copy of supplementation/3 - fit_frequency.R, sourced later"),
+    ("start/0 - inialization_variable.R", "q_freq"): (planned(5), "tc/hazard/frequency.py", "Poisson / negative binomial"),
+    ("start/0 - inialization_variable.R", "p_freq"): (DEAD, "-", ""),
+    ("start/0 - inialization_variable.R", "r_freq"): (planned(1), "tc/inputs/hazard.py", "used to test the frequency file"),
+
+    # start/0 - functions_load_gross_clymene_exposure.R
+    ("start/0 - functions_load_gross_clymene_exposure.R", "read_all_sheets"): (
+        replaced(1), "tc/inputs/excel.py", "openpyxl / pandas"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "set_colclass"): (
+        replaced(2), "tc/inputs/ofiles.py (typed schema)", "types set at reading"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "nomenclature_peril"): (planned(2), "tc/exposure/perils.py", ""),
+
+    # start/0 - functions_vulnerability.R: split by step
+    ("start/0 - functions_vulnerability.R", "earth.dist"): (planned(3), "tc/vulnerability/geodesy.py", "great-circle distance"),
+    ("start/0 - functions_vulnerability.R", "dist.approx"): (planned(3), "tc/vulnerability/geodesy.py", "flat approximation"),
+    ("start/0 - functions_vulnerability.R", "destruction_radius"): (DEAD, "-", "old step damage table"),
+    ("start/0 - functions_vulnerability.R", "longAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
+    ("start/0 - functions_vulnerability.R", "latAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
+    ("start/0 - functions_vulnerability.R", "DRArnaud"): (DEAD, "-", "old damage law"),
+    ("start/0 - functions_vulnerability.R", "distanceReduite"): (planned(3), "tc/vulnerability/blast.py", "scaled distance"),
+    ("start/0 - functions_vulnerability.R", "surpressionFromDistanceReduite"): (
+        planned(3), "tc/vulnerability/blast.py", "overpressure"),
+    ("start/0 - functions_vulnerability.R", "gridSpatial"): (planned(4), "tc/elt/grid.py", "square grid of an area"),
+    ("start/0 - functions_vulnerability.R", "rasterSpatial"): (DEAD, "-", ""),
+    ("start/0 - functions_vulnerability.R", "hardened_structure_vulnerability"): (
+        planned(3), "tc/vulnerability/curves.py", "conflagration curves (TODO-DOC: post-migration review)"),
+    ("start/0 - functions_vulnerability.R", "office_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
+    ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
+    ("start/0 - functions_vulnerability.R", "get_batch"): (replaced(4), "tc/elt/parallel.py", "batches of grid points"),
+    ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
+        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; terrorism curves by structure"),
+    ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
+        planned(2), "tc/exposure/financial.py", "keeps the financial tables of the kept sites"),
+    ("start/0 - functions_vulnerability.R", "assess_exposure"): (
+        planned(2), "tc/exposure/summary.py + tc/exposure/industrial.py",
+        "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two"),
+    ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (planned(2), "tc/exposure/summary.py", ""),
+    ("start/0 - functions_vulnerability.R", "get_NL1"): (planned(2), "tc/exposure/financial.py", "net loss, step 1"),
+    ("start/0 - functions_vulnerability.R", "get_NL2"): (planned(2), "tc/exposure/financial.py", "net loss, step 2"),
+    ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (planned(2), "tc/exposure/financial.py", ""),
+    ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (planned(2), "tc/exposure/financial.py", "NIV of each site"),
+    ("start/0 - functions_vulnerability.R", "computeLoss"): (planned(4), "tc/elt/losses.py", "net loss of the damaged sites"),
+    ("start/0 - functions_vulnerability.R", "computeExpo"): (planned(4), "tc/elt/losses.py", ""),
+    ("start/0 - functions_vulnerability.R", "get_net_loss_by_LOB"): (planned(4), "tc/elt/losses.py", ""),
+    ("start/0 - functions_vulnerability.R", "cleanOutliers"): (DEAD, "-", ""),
+    ("start/0 - functions_vulnerability.R", "suppress_doublon_AREA"): (
+        DECISION, "-", AOC + " (called in the AoC area merge only)"),
+
+    # start/0 - niv_aoc_last_year.R (dead file)
+    ("start/0 - niv_aoc_last_year.R", "sitesExposition"): (DEAD, "-", AOC),
+
+    # icd/1- functions_load_gross_clymene_exposure.R (dead copy)
+    **{("icd/1- functions_load_gross_clymene_exposure.R", name): (DEAD, "-", "older copy, never loaded")
+       for name in ("read_all_sheets", "set_colclass", "perils_parents", "ajout_perils_parents", "perils_enfants",
+                    "ajout_perils_enfants", "nomenclature_peril")},
+
+    # elt/2 - vulnerability_property.R: the 8 copies of sitesExposition
+    ("elt/2 - vulnerability_property.R", "sitesExposition"): (
+        planned(4), "tc/elt/exposure.py", "one copy for the Central run (line 1067), 7 for the AoC steps"),
+
+    # yelt/3 - yelt_functions.R
+    ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (planned(5), "tc/simulation/allocation.py", ""),
+    ("yelt/3 - yelt_functions.R", "get_spline"): (DECISION, "-", "DEC-03: spline interpolation not migrated"),
+    ("yelt/3 - yelt_functions.R", "get_sim_QT"): (planned(6), "tc/downsizing/metrics.py", "99.5 % scenario"),
+    ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (planned(5), "tc/hazard/frequency.py", "correlated macro zones"),
+    ("yelt/3 - yelt_functions.R", "get_correlated_freq_sample"): (planned(5), "tc/hazard/frequency.py", ""),
+    ("yelt/3 - yelt_functions.R", "get_YELT"): (
+        planned(5), "tc/simulation/yelt.py",
+        "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold"),
+
+    # yelt/3 - random_loss_generatorF.R
+    ("yelt/3 - random_loss_generatorF.R", "get_multiline_losses"): (replaced(7), "tc/supplementation/simulation.py", ""),
+    ("yelt/3 - random_loss_generatorF.R", "multiline_losses"): (DEAD, "-", ""),
+    ("yelt/3 - random_loss_generatorF.R", "get_AEP_OEP"): (
+        replaced(7), "tc/supplementation/simulation.py", "AEP / OEP of the supplemented simulation"),
+    ("yelt/3 - random_loss_generatorF.R", "plot_AEP_OEP"): (DEAD, "-", ""),
+    ("yelt/3 - random_loss_generatorF.R", "SMART_trials_incr_plus_1"): (DEAD, "-", ""),
+    ("yelt/3 - random_loss_generatorF.R", "get_correlated_sample"): (
+        replaced(7), "tc/supplementation/simulation.py (multiline)", "Gaussian copula"),
+    ("yelt/3 - random_loss_generatorF.R", "reduce_correlation_matrix"): (
+        planned(5), "tc/hazard/correlation.py", "used by the frequency correlation and the supplementation"),
+    ("yelt/3 - random_loss_generatorF.R", "new_maps_old_weight"): (DECISION, "-", AOC + " (step 2 only)"),
+
+    # yelt/3 - report_downsizing_functions.R
+    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob"): (planned(6), "tc/downsizing/metrics.py", ""),
+    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob_segment"): (planned(6), "tc/downsizing/metrics.py", ""),
+    ("yelt/3 - report_downsizing_functions.R", "catfile_segment"): (planned(6), "tc/downsizing/catfiles.py", ""),
+    ("yelt/3 - report_downsizing_functions.R", "AEP_per_city"): (planned(6), "tc/downsizing/metrics.py", ""),
+    ("yelt/3 - report_downsizing_functions.R", "from_clymene_to_lob_catfile"): (
+        planned(6), "tc/downsizing/catfiles.py", "YELT-25: a LoB missing from the mapping becomes an error"),
+    ("yelt/3 - report_downsizing_functions.R", "from_ManMade_to_pool_catfile"): (planned(6), "tc/downsizing/catfiles.py", ""),
+
+    # supplementation
+    ("supplementation/3 - generalfunctions.R", "GF_dirOutput"): (replaced(7), "tc/common/layout.py", ""),
+    ("supplementation/3 - generalfunctions.R", "destroy"): (replaced(7), "-", "memory clean-up, not needed"),
+    ("supplementation/3 - generalfunctions.R", "OEP_builder"): (replaced(7), "tc/supplementation/laws.py (multiline)", ""),
+    ("supplementation/3 - generalfunctions.R", "Summary_of_Input_parameters.addNew"): (
+        replaced(8), "tc/reporting/summary.py", "input parameters in the report"),
+    ("supplementation/3 - fit_frequency.R", "fit.MME.nbinom"): (replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
+    ("supplementation/3 - fit_frequency.R", "writeFrequency"): (replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
+    **{("supplementation/3 - fit_scenar_poisson.R", name): (replaced(7), "tc/supplementation/severity.py (multiline)", "")
+       for name in ("fit.scenariosOEP.FPoisson.LogNormal", "fit.scenariosOEP.FPoisson.Weibull",
+                    "fit.scenariosOEP.FPoisson.ParetoRT", "fit.scenariosOEP.FPoisson.GPareto")},
+    **{("supplementation/3 - fit_scenar_poisson.R", name): (DEAD, "-", "never called")
+       for name in ("fit.scenariosOEP.LPoisson.LogNormal", "fit.scenariosOEP.LPoisson.Weibull",
+                    "fit.scenariosOEP.LPoisson.ParetoRT", "fit.scenariosOEP.LPoisson.GPareto",
+                    "fit.scenariosOEP.FPoisson.Custom")},
+    **{("supplementation/3 - fit_scenar_negbin.R", name): (replaced(7), "tc/supplementation/severity.py (multiline)", "")
+       for name in ("BN.OEP.Compute", "fit.scenariosOEP.BinNeg.LogNormal", "fit.scenariosOEP.BinNeg.Weibull",
+                    "fit.scenariosOEP.BinNeg.ParetoRT", "fit.scenariosOEP.BinNeg.GPareto")},
+    ("supplementation/3 - fit_scenar_negbin.R", "fit.scenariosOEP.BinNeg.Custom"): (DEAD, "-", "never called"),
+    ("supplementation/3 - scenar_graphicalfunctions.R", "trace.scenarios"): (
+        replaced(8), "tc/reporting/report.py", "SVG charts as in the multiline report"),
+    ("supplementation/3 - scenar_graphicalfunctions.R", "trace.fitted.models"): (replaced(8), "tc/reporting/report.py", ""),
+    ("supplementation/3 - aoc_supplementation.R", "supplementation_action_for_aoc"): (DEAD, "-", AOC),
+    **{("supplementation/3 - random_loss_generatorF.R", name): (DEAD, "-", "older copy, never loaded")
+       for name in ("get_multiline_losses", "multiline_losses", "get_AEP_OEP", "plot_AEP_OEP",
+                    "SMART_trials_incr_plus_1", "get_correlated_sample", "reduce_correlation_matrix")},
+}
