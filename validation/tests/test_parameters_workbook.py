@@ -120,6 +120,10 @@ SCENARIOS = (
         ("Supplementation", "property_correlation"): "✔ (default: 0.75)",
         ("General", "status"): OK, ("ELT", "status"): OK, ("YELT", "status"): OK,
     }),
+    ("simulated years not a multiple of 50,000", _merge(TERRORISM_FILLED, {"YELT": {"simulated_years": 120000}}), {
+        ("YELT", "simulated_years"): "✖ Must be a multiple of 50,000",
+        ("YELT", "status"): "✖ 1 check(s) to fix",
+    }),
     ("gas leak, wrong values", _merge(TERRORISM_FILLED, {
         "General": {"peril": "Conflagration", "conflagration_type": "Gaz leak"},
         "Import": {"mapping_mode": "Custom", "sites_per_mapping_file": 1048576},

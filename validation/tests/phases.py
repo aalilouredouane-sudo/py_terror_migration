@@ -120,11 +120,13 @@ PHASES = [
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
-     "industrial sites, Parquet exposure.", "python": [], "tests": [], "r_evidence": []},
+     "industrial sites, Parquet exposure. Chaining: a real import run writes the run_info.json an ELT run accepts "
+     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).", "python": [], "tests": [], "r_evidence": []},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
-     "TNT, three perils.", "python": [], "tests": [], "r_evidence": []},
+     "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
+     "run_info.json; CHN-004 run on a real ELT step instead of the test step.", "python": [], "tests": [], "r_evidence": []},
     {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
      "python": [], "tests": [], "r_evidence": []},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
@@ -134,7 +136,8 @@ PHASES = [
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
      "maps.", "python": [], "tests": [], "r_evidence": []},
     {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "
-     "templates, packaging, documentation, archiving.", "python": [], "tests": [], "r_evidence": []},
+     "templates, packaging, documentation, archiving. Chaining: import, ELT, YELT run one after the other on the "
+     "cases of the R campaigns, each reading the previous run, compared with R up to the catfiles.", "python": [], "tests": [], "r_evidence": []},
 ]
 
 

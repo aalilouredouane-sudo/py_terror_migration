@@ -123,7 +123,8 @@ class SettingsTest(TraceableTestCase):
             CHK-PARAM-RANGE (2,000,000 sites per file), CHK-PATH-MISSING (o-files folder) in one import
             run; CHK-PARAM-ONLY-VALUE for 25 TNT charges in Terrorism; CHK-PERIL-CODE error for FI with
             the list of the codes, warning for WF; CHK-NOTUS-FILE for 0 and 2 Notus files, none for 1;
-            CHK-PARAMETERS-READ for a workbook that cannot be opened; CHK-MAPPING-MODE for
+            CHK-PARAMETERS-READ for a workbook that cannot be opened; CHK-PARAM-RANGE for 120,000 simulated
+            years, not a multiple of 50,000 (R stops at the downsizing: YELT-21); CHK-MAPPING-MODE for
             "import mapping=yes" with the default mapping (exit code 1).
         """
         inputs = self.root / "wrong"
@@ -138,6 +139,12 @@ class SettingsTest(TraceableTestCase):
                          ["CHK-PARAM-CHOICE", "CHK-PARAM-RANGE", "CHK-PARAM-REQUIRED", "CHK-PATH-MISSING"])
         _settings, log = self.load(inputs, "elt")
         self.check_true("not a number", "CHK-PARAM-NUMBER" in log.codes())
+
+        years = self.inputs_with(_merge(TERRORISM_FILLED, {"YELT": {"simulated_years": 120000}}), "years")
+        _settings, log = self.load(years, "yelt")
+        self.check_equal("120,000 simulated years (R stops at the downsizing: YELT-21)",
+                         [(issue.code, issue.message) for issue in log.issues if issue.code.startswith("CHK-PARAM")],
+                         [("CHK-PARAM-RANGE", "Simulated years: 120,000 must be a multiple of 50,000")])
 
         tnt = self.inputs_with(_merge(TERRORISM_FILLED, {"ELT": {"tonnage_resolution": 25}}), "tnt")
         _settings, log = self.load(tnt, "elt")

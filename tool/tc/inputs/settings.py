@@ -104,6 +104,8 @@ def _check_number(spec, raw, sheet, log, where):
         bounds.append(f">= {_shown(spec.minimum)}")
     if spec.maximum is not None and number > spec.maximum:
         bounds.append(f"<= {_shown(spec.maximum)}")
+    if spec.multiple_of is not None and number % spec.multiple_of != 0:
+        bounds.append(f"a multiple of {_shown(spec.multiple_of)}")
     if bounds:
         log.error("CHK-PARAM-RANGE", f"{spec.label}: {_shown(number)} must be {' and '.join(bounds)}",
                   PARAMETERS_FILE, where)

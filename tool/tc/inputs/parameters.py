@@ -70,6 +70,7 @@ class ParameterSpec:
     minimum: float = None         # inclusive
     maximum: float = None         # inclusive
     above: float = None           # exclusive lower bound
+    multiple_of: float = None     # the value must be a multiple of this number
     when: tuple = ()              # conditions ((key, (values...)), ...): used only when every condition holds
     only_value_when: tuple = ()   # (conditions, value, reason): the only value allowed when the conditions hold
     example: str = ""
@@ -230,9 +231,12 @@ YELT_SPECS = (
                   when=(("weighting", ("Predefined weights",)),), example=r"D:\TC\inputs\weights.xlsx",
                   r_name="weight_referential_file"),
     ParameterSpec("simulated_years", "SIMULATION", "Simulated years", "int",
-                  "Number of simulated years before the downsizing to the 50,000 years of the catfile.",
-                  unit="years", default=500_000, minimum=50_000, example="500,000", r_name="yelt_trials",
-                  note="R: no check. Python: at least the 50,000 years of the catfile."),
+                  "Number of simulated years before the downsizing to the 50,000 years of the catfile (one year "
+                  "kept every simulated years / 50,000): a multiple of 50,000.",
+                  unit="years", default=500_000, minimum=50_000, multiple_of=50_000, example="500,000",
+                  r_name="yelt_trials",
+                  note="R: no check, another value stops the downsizing after the simulation (YELT-21). Python: a "
+                       "multiple of the 50,000 years of the catfile."),
     ParameterSpec("severity_floor", "SIMULATION", "Severity floor", "float",
                   "Charges below this value are not simulated: the charge of each event is drawn above it.",
                   unit="kg TNT", default=0, default_by=((_IS_TERRORISM, 250),), minimum=0,
@@ -377,6 +381,9 @@ def _failures(spec, ref, list_ranges):
             pairs.append((f"{ref}<{_number(spec.minimum)}", f"must be >= {_shown(spec.minimum)}"))
         if spec.maximum is not None:
             pairs.append((f"{ref}>{_number(spec.maximum)}", f"must be <= {_shown(spec.maximum)}"))
+        if spec.multiple_of is not None:
+            pairs.append((f"MOD({ref},{_number(spec.multiple_of)})<>0",
+                          f"must be a multiple of {_shown(spec.multiple_of)}"))
     return pairs
 
 
