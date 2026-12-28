@@ -1,5 +1,5 @@
 """Import step (tc/exposure/): the portfolio of the peril read from the o-files as R builds it, the attributes and
-split values of its sites, their speed on real o-files."""
+split values of its sites, their TIV and NIV, their speed on real o-files."""
 
 import csv
 import platform
@@ -15,8 +15,9 @@ import polars as pl
 from paths import BENCHMARK_OFILES, PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, TOOL_DIR, r_environment, rscript
 from tc.common.issues import IssueLog
 from tc.exposure.portfolio import PORTFOLIO_TABLES, read_portfolio
+from tc.exposure.niv import add_niv
 from tc.exposure.sites import add_site_attributes
-from tc.inputs.ofiles import check_ofile_columns, find_ofiles
+from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.perils import PERILS, run_peril_ids
 from tc.inputs.referentials import REFERENTIALS_FILE, read_referentials
 from tests.evidence import TraceableTestCase
@@ -96,6 +97,43 @@ SITE_ROWS = {
                              {"Id": "990000205", "OriginalId": "C_ONLY_FAKE", "ContractId": "990000009",
                               "CountryId": "756", "CValue": "50"}],
 }
+# Rows added to the site rows for the NIV (IMP-005, IMP-007), each for a behaviour of R get_NL2 (R tool
+# KNOWN_ISSUES): site deductible with and without site limit (IMP-26), a percentage deductible on a site and on a
+# layer (IMP-20), a site and a layer with two constraint rows and a site id written twice (IMP-28), a layer BcLimit
+# (IMP-25), minimum / maximum layer deductibles (IMP-21), constraints on groups of sites (IMP-22), site and layer
+# facultatives; the contract 990000010 of SITE_ROWS has two layers, a deductible on the second one (IMP-27).
+NIV_ROWS = {
+    "output.FILE_SITE.txt": [{"Id": "990000204", "OriginalId": "SITE_TWICE_FAKE", "ContractId": "990000009",
+                              "CountryId": "756", "CValue": "70"}],
+    "output.FILE_SITE_CONSTRAINT.txt": [{"PerilTypeId": "1", "SiteId": "990000203", "Deduct": "50", "Limit": "900"},
+                                        {"PerilTypeId": "1", "SiteId": "990000204", "Deduct": "30"},
+                                        {"PerilTypeId": "12", "SiteId": "990000204", "BDeduct": "10"},
+                                        {"PerilTypeId": "1", "SiteId": "990000205", "CDeduct": "-0.2"}],
+    "output.FILE_SITE_FACULTATIVE.txt": [{"OriginalId": "FAC_1_FAKE", "SiteId": "990000103", "XsPoint": "100",
+                                          "LayerAmount": "1000", "Share": "0.5", "ApplicationOrder": "1"},
+                                         {"OriginalId": "FAC_2_FAKE", "SiteId": "990000103", "Share": "0.2",
+                                          "ApplicationOrder": "2"}],
+    "output.FILE_LAYER_CONSTRAINT.txt": [{"LayerId": "990000002", "PerilTypeId": "1", "Deduct": "20", "BcLimit": "1500",
+                                          "IDeduct": "-0.05", "MinDeduct": "5", "MaxDeduct": "500"},
+                                         {"LayerId": "990000002", "PerilTypeId": "12", "CDeduct": "7"},
+                                         # second layer of the contract 990000010: R uses the first one only
+                                         {"LayerId": "990000004", "PerilTypeId": "12", "Deduct": "100"}],
+    "output.FILE_LAYER_FACULTATIVE.txt": [{"OriginalId": "LAYER_FAC_FAKE", "PolicyId": "990000002", "XsPoint": "50",
+                                           "LayerAmount": "500", "Share": "0.3", "ApplicationOrder": "1"}],
+    "output.FILE_CONTRACT_SITE_CONSTRAINT.txt": [{"OriginalId": "GROUP_FAKE", "ContractId": "990000009",
+                                                  "SiteId": "990000204", "PerilTypeId": "1", "Deduct": "1"}],
+    "output.FILE_LAYER_SITE_CONSTRAINT.txt": [{"OriginalId": "LAYER_GROUP_FAKE", "ContractId": "990000009",
+                                               "LayerId": "990000002", "SiteId": "990000204", "PerilTypeId": "1",
+                                               "LayerPerilConstraintOrder": "1", "Deduct": "1"}],
+}
+NOTUS_CUBE = R_TEST_INPUTS / "terrorism" / "notus_FAKE" / "Notus_cube_FAKE.csv"
+# (label, o-file folder: "test", "industrial" or "niv" (edge, site and NIV rows), peril code)
+NIV_CASES = (
+    ("o-files of the R tests, Terrorism", "test", "TE"),
+    ("industrial o-files of the R tests, Conflagration", "industrial", "CF"),
+    ("FAKE, edge, site and NIV rows, Terrorism", "niv", "TE"),
+    ("FAKE, edge, site and NIV rows, Conflagration", "niv", "CF"),
+)
 # (label, o-file folder: "test", "industrial" or "sites" (edge rows and SITE_ROWS), peril code)
 SITE_CASES = (
     ("o-files of the R tests, Terrorism", "test", "TE"),
@@ -134,6 +172,13 @@ def tool_sites(folder, code):
     """Portfolio of the tool with the attributes of its sites, and the issues."""
     portfolio, log = tool_portfolio(folder, code)
     add_site_attributes(portfolio, read_referentials(TOOL_DIR / REFERENTIALS_FILE), log)
+    return portfolio, log
+
+
+def tool_niv(folder, code, cube=None):
+    """Portfolio of the tool with the attributes, TIV and NIV of its sites, and the issues."""
+    portfolio, log = tool_sites(folder, code)
+    add_niv(portfolio, log, read_notus_cube(cube, log) if cube is not None else None)
     return portfolio, log
 
 
@@ -363,6 +408,127 @@ class PortfolioTest(TraceableTestCase):
         for part in ("2 sites", "total 1,600", "LoB (99, none)"):
             self.check_true(f"warning names {part}", part in message, message)
 
+    def niv_folder(self):
+        folder = self.sites_folder()
+        add_rows(folder, NIV_ROWS)
+        return folder
+
+    def r_niv(self, folder, code, out, cube=None, decimal=False):
+        environment = r_environment()
+        if decimal:
+            environment["TC_DECIMAL17"] = "1"
+        process = subprocess.run([str(rscript()), str(PARITY_DIR / "dump_r_niv.R"), str(R_TOOL_DIR), str(out),
+                                  str(folder), "CF" if code == "CF" else "TE", code, str(cube) if cube else ""],
+                                 capture_output=True, text=True, env=environment)
+        self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+        return out
+
+    def check_site_like_r(self, label, portfolio, out):
+        """SITE of the tool against SITE.csv of an R dump: columns, then every value (numbers to the bit)."""
+        sites = as_r_values(portfolio["SITE"])
+        r_table = read_r_table(out / "SITE.csv")
+        self.check_equal(f"{label}: SITE columns", sites.columns, list(r_table))
+        types = {column: "numeric" if sites[column].dtype == pl.Float64 else "character" for column in sites.columns}
+        differences, bits = table_differences(sites, r_table, types)
+        self.check_equal(f"{label}: SITE ({sites.height} rows) values different from R", differences[:5], [])
+        self.check_true(f"{label}: values one bit away in R (fread)", bits < 10, str(bits))
+
+    def test_niv_parity_with_r(self):
+        """[IMP-005] The TIV and NIV of the sites from the financial conditions are those of R, to the bit
+
+        Purpose: the NIV is the exposure of the entity after its deductibles, limits, facultatives and layer terms;
+            it is reported and drives the ELT. R computes it with its own reading of the conditions (R tool
+            KNOWN_ISSUES IMP-20 to IMP-28), reproduced during the migration: every value must be R's.
+        Source: R 3.5.2 running icd/1 - load_exposure_data_1.R lines 86-185, 191-257 and 266-294 (get_NIV_loss,
+            get_NL1, get_NL2, get_net_loss_by_SITE of start/0 - functions_vulnerability.R) itself
+            (validation/parity/dump_r_niv.R, no Notus cube), against tc.exposure.niv.add_niv, on: the o-files of the
+            R tests (Terrorism), the industrial o-files (Conflagration), and the o-files with the FAKE, edge, site
+            and NIV rows (NIV_ROWS: site deductible with and without site limit, percentage deductibles, two
+            constraint rows for a site and for a layer, a site id written twice, layer BcLimit, minimum / maximum
+            deductibles, constraints on groups of sites, two site facultatives, a layer facultative; a contract
+            with two layers), for TE and CF.
+        Expected: for each case SITE with the columns of R in its order (Id, ContractId first, then NIV, TIV,
+            RESOLUTION), the rows in R's order (by Id, ContractId), every value equal to R, NIV included, to the bit
+            (the sums done as R: in double for data.table GForce, exact for the long double sums of R).
+        """
+        self.require_r()
+        folders = {"test": OFILES, "industrial": INDUSTRIAL_OFILES, "niv": self.niv_folder()}
+        for number, (label, folder, code) in enumerate(NIV_CASES):
+            out = self.r_niv(folders[folder], code, self.root / f"r_niv_{number}")
+            self.check_site_like_r(label, tool_niv(folders[folder], code)[0], out)
+
+    def test_notus_niv_parity_with_r(self):
+        """[IMP-006] With a Notus cube, the sites take the values of the cube as R, and the sites R drops are reported
+
+        Purpose: with a Notus cube R takes B, C, I, TIV and NIV of the cube and merges them on the sites with an
+            inner join: a site missing from the cube disappears from the exposure without message (R tool
+            KNOWN_ISSUES IMP-15), a site of the cube missing from the exposure is ignored (IMP-18). Reproduced
+            during the migration, both must be reported.
+        Source: R 3.5.2 running lines 266-294 with Notus_Cube set (dump_r_niv.R), on the o-files of the R tests
+            with the FAKE cube of the R tests, and with the same cube without the rows of one site and with the
+            rows of a site that is not in the exposure (written by the test).
+        Expected: SITE equal to R (columns: Id first, then the sites' columns, then BValue, CValue, IValue, TIV,
+            NIV of the cube, RESOLUTION; every value to the bit); with the full cube no CHK-NOTUS-SITES; with the
+            changed cube 1102 sites (one left out, as R) and one warning CHK-NOTUS-SITES naming 1 site left out with
+            its TIV and 1 site of the cube ignored.
+        """
+        self.require_r()
+        cube = pl.read_csv(NOTUS_CUBE, infer_schema=False)
+        dropped = cube["SiteId"][0]
+        changed = pl.concat([cube.filter(pl.col("SiteId") != dropped),
+                             pl.DataFrame({"SiteId": ["999999999"] * 3, "Coverage": ["B", "C", "I"],
+                                           "GulExposure": ["1", "2", "3"], "NetExposure": ["1", "2", "3"]})])
+        changed_path = self.root / "Notus_cube_changed.csv"
+        changed.write_csv(changed_path)
+        for label, path, sites, warned in (("FAKE cube", NOTUS_CUBE, 1103, False),
+                                           ("cube without one site, with one site not in the exposure",
+                                            changed_path, 1102, True)):
+            out = self.r_niv(OFILES, "TE", self.root / f"r_notus_{sites}", cube=path)
+            portfolio, log = tool_niv(OFILES, "TE", path)
+            self.check_site_like_r(label, portfolio, out)
+            self.check_equal(f"{label}: sites", portfolio["SITE"].height, sites)
+            warnings = [issue.message for issue in log.issues if issue.code == "CHK-NOTUS-SITES"]
+            self.check_equal(f"{label}: CHK-NOTUS-SITES warnings", len(warnings), 1 if warned else 0)
+            if warned:
+                for part in ("1 sites of the exposure are not in the Notus cube", "1 sites of the cube"):
+                    self.check_true(f"{label}: warning names {part}", part in warnings[0], warnings[0])
+
+    def test_niv_warnings(self):
+        """[IMP-007] Each financial condition R reads in its own way is reported, whatever the entity
+
+        Purpose: the R behaviours kept during the migration change the NIV silently; each must be reported with
+            its count, so that an entity sees which of its conditions R does not apply as Clymene does (R tool
+            KNOWN_ISSUES IMP-20 to IMP-28).
+        Source: tc.exposure.niv.add_niv on the o-files of the R tests and on the NIV_ROWS of IMP-005 (Terrorism).
+        Expected: on the o-files of the R tests exactly CHK-NIV-PCT-DEDUCT (site constraints), CHK-NIV-MINMAX,
+            CHK-NIV-LAYER-LIMIT, CHK-NIV-SITE-DEDUCT, CHK-NIV-RANGE (the 123 sites whose NIV is above the TIV); on
+            the NIV rows, in addition: CHK-NIV-PCT-DEDUCT on the layer constraints, CHK-NIV-GROUPS (1 contract site
+            constraint, 1 layer site constraint), CHK-NIV-LAYERS (contract with 2 layers), CHK-NIV-TWICE (site id,
+            site constraint and layer constraint written twice), and CHK-SITE-SPLIT of IMP-004.
+        """
+        codes = lambda log: sorted({issue.code for issue in log.issues})
+        log = tool_niv(OFILES, "TE")[1]
+        self.check_equal("o-files of the R tests: codes", codes(log),
+                         ["CHK-NIV-LAYER-LIMIT", "CHK-NIV-MINMAX", "CHK-NIV-PCT-DEDUCT", "CHK-NIV-RANGE",
+                          "CHK-NIV-SITE-DEDUCT"])
+        above = [issue.message for issue in log.issues if issue.code == "CHK-NIV-RANGE"][0]
+        self.check_true("o-files of the R tests: 123 sites above their TIV", above.startswith("123 sites"), above)
+        log = tool_niv(self.niv_folder(), "TE")[1]
+        self.check_equal("NIV rows: codes", codes(log),
+                         ["CHK-NIV-GROUPS", "CHK-NIV-LAYER-LIMIT", "CHK-NIV-LAYERS", "CHK-NIV-MINMAX",
+                          "CHK-NIV-PCT-DEDUCT", "CHK-NIV-RANGE", "CHK-NIV-SITE-DEDUCT", "CHK-NIV-TWICE",
+                          "CHK-SITE-SPLIT"])
+        found = {(issue.code, issue.file): issue.message for issue in log.issues}
+        self.check_true("percentage deductible on the layer constraints",
+                        ("CHK-NIV-PCT-DEDUCT", "LAYER_CONSTRAINT") in found, str(sorted(found)))
+        twice = found[next(key for key in found if key[0] == "CHK-NIV-TWICE")]
+        for part in ("SITE (Id) 1 ids on 2 rows", "SITE_CONSTRAINT (SiteId) 1 ids on 2 rows",
+                     "LAYER_CONSTRAINT (LayerId) 1 ids on 2 rows"):
+            self.check_true(f"written twice: {part}", part in twice, twice)
+        groups = found[next(key for key in found if key[0] == "CHK-NIV-GROUPS")]
+        self.check_true("groups of sites: both tables", "CONTRACT_SITE_CONSTRAINT 1" in groups
+                        and "LAYER_SITE_CONSTRAINT 1" in groups, groups)
+
     def test_peril_ids_as_r(self):
         """[IMP-002] The Clymene peril ids of a run are those of R, for every peril code
 
@@ -506,6 +672,68 @@ class ImportBenchmarkTest(TraceableTestCase):
                 with open(root / f"r_timing_{code}" / "timing.csv", newline="", encoding="utf-8") as handle:
                     r_seconds = float(next(csv.DictReader(handle))["seconds"])
                 self.check_true(f"{code}: Python seconds below R seconds (attributes and split only)",
+                                python_seconds < r_seconds, f"Python {python_seconds:.2f} s, R {r_seconds:.2f} s")
+                if python_peak is not None:
+                    self.check_true(f"{code}: Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
+                                    f"Python {python_peak / 1e9:.2f} GB, R {r_peak / 1e9:.2f} GB")
+
+    def test_real_niv_parity_and_speed(self):
+        """[BEN-003] On the real o-files of an entity, the TIV and NIV of the sites are those of R, faster
+
+        Purpose: the NIV goes through every site, coverage, constraint and layer of the entity (millions of rows):
+            it must stay exact on real data, with the real conditions of an entity, be faster than R, with no more
+            memory. Nothing in the tool or in this test is specific to one entity.
+        Source: the real Clymene o-files of paths.BENCHMARK_OFILES (as BEN-001; TC_BENCHMARK_OFILES gives another
+            entity); R 3.5.2 running icd/1 - load_exposure_data_1.R lines 86-185, 191-257, then 266-294 without
+            Notus cube (dump_r_niv.R, doubles written with 17 digits); the tool's read_portfolio, add_site_attributes,
+            then add_niv (validation/parity/run_tool_niv.py); each side in its own process. Terrorism and
+            Conflagration.
+        Expected: SITE with the columns of R, every value equal to R, NIV and TIV included (numbers to the bit),
+            except values where fread is one bit away from the nearest double (fewer than 1 in 100,000); the
+            warnings of the tool are CHK-NIV-* or CHK-SITE-SPLIT only (they report the data); Python add_niv faster
+            than R's lines 266-294; Python peak memory (whole process) not above R's.
+        """
+        if not BENCHMARK_OFILES.is_dir():
+            self.skipTest(f"real o-files not found: {BENCHMARK_OFILES} (set TC_BENCHMARK_OFILES)")
+        if rscript() is None:
+            self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for code in ("TE", "CF"):
+                r_out, py_out = root / f"r_{code}", root / f"py_{code}"
+                environment = r_environment()
+                environment["TC_DECIMAL17"] = "1"
+                process = subprocess.run([str(rscript()), str(PARITY_DIR / "dump_r_niv.R"), str(R_TOOL_DIR),
+                                          str(r_out), str(BENCHMARK_OFILES), code, code],
+                                         capture_output=True, text=True, env=environment)
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                _, python_peak, process = measured(
+                    [sys.executable, PARITY_DIR / "run_tool_niv.py", BENCHMARK_OFILES, code, py_out])
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                lines = [line for line in process.stdout.splitlines() if line and not line.startswith("__")]
+                python_seconds = float(next(line for line in lines if line.startswith("seconds")).split()[1])
+                issues = [line for line in lines if not line.startswith("seconds")]
+                self.check_true(f"{code}: issues of the tool (only CHK-NIV-* and CHK-SITE-SPLIT allowed)",
+                                all("[CHK-NIV-" in line or "[CHK-SITE-SPLIT]" in line for line in issues),
+                                "\n".join(issues) or "none")
+                tool = as_r_values(pl.read_parquet(py_out / "SITE.parquet"))
+                r_frame = pl.read_csv(r_out / "SITE.csv", infer_schema=False, missing_utf8_is_empty_string=True)
+                self.check_equal(f"{code}: SITE columns", tool.columns, r_frame.columns)
+                self.check_equal(f"{code}: SITE rows", tool.height, r_frame.height)
+                total, differences, one_bit = frame_differences(tool, r_frame)
+                self.check_equal(f"{code}: SITE values different from R", differences, [])
+                self.check_true(f"{BENCHMARK_OFILES.parent.name} {code}: values compared", total > 0, f"{total:,}")
+                self.check_true(f"{code}: values one bit away in R (fread), fewer than 1 in 100,000",
+                                one_bit * 100_000 < total, f"{one_bit:,} of {total:,}")
+
+                timing_env = r_environment()
+                timing_env["TC_TIMING_ONLY"] = "1"
+                _, r_peak, process = measured([rscript(), PARITY_DIR / "dump_r_niv.R", R_TOOL_DIR,
+                                               root / f"r_timing_{code}", BENCHMARK_OFILES, code, code], env=timing_env)
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                with open(root / f"r_timing_{code}" / "timing.csv", newline="", encoding="utf-8") as handle:
+                    r_seconds = float(next(csv.DictReader(handle))["seconds"])
+                self.check_true(f"{code}: Python seconds below R seconds (TIV and NIV only)",
                                 python_seconds < r_seconds, f"Python {python_seconds:.2f} s, R {r_seconds:.2f} s")
                 if python_peak is not None:
                     self.check_true(f"{code}: Python peak memory not above R", r_peak is not None and python_peak <= r_peak,

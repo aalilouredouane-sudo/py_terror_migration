@@ -128,8 +128,9 @@ PHASES = [
      "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).",
      "python": ["tc/inputs/perils.py (run_peril_ids)", "tc/exposure/portfolio.py", "validation/parity/dump_r_portfolio.R",
                 "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py",
-                "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py"],
-     "tests": _ids("IMP", [1, 2, 3, 4]) + _ids("BEN", [1, 2]),
+                "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py",
+                "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7]) + _ids("BEN", [1, 2, 3]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -140,6 +141,9 @@ PHASES = [
          ("icd/1 - load_exposure_data_1.R lines 191-257 (site attributes from the referentials and the contracts, "
           "split of Value / BcValue into B, C, I values, STEC_LOB, SEGMENT, MULTISITE, LayerOriginalId)",
           "tc/exposure/sites.py add_site_attributes", "IMP-003, IMP-004, BEN-002"),
+         ("icd/1 - load_exposure_data_1.R lines 266-294 (NIV from the financial conditions or the Notus cube, "
+          "RESOLUTION), start/0 - functions_vulnerability.R get_NIV_loss / get_NL1 / get_NL2 / get_net_loss_by_SITE",
+          "tc/exposure/niv.py add_niv", "IMP-005, IMP-006, IMP-007, BEN-003"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},

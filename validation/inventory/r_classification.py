@@ -175,13 +175,16 @@ SECTIONS = {
          "coded per LobTypeId as R (same values as the alpha / beta of the LOB sheet, read from there after the "
          "migration); a LoB without coefficient is split with -1 as R, reported by CHK-SITE-SPLIT (IMP-004, R tool "
          "KNOWN_ISSUES IMP-24)"),
-        (261, 277, "NIV: financial conditions when there is no Notus cube", planned(2), "tc/exposure/financial.py", ""),
+        (261, 277, "NIV: financial conditions when there is no Notus cube", migrated(2),
+         "tc/exposure/niv.py (add_niv, niv_from_conditions)",
+         "IMP-005 / IMP-007; CHE: same 63 million values as R, NIV to the bit, 8 times faster, 2.8 GB less (BEN-003). "
+         "The R reading of the conditions is kept and reported by CHK-NIV-* (R tool KNOWN_ISSUES IMP-20 to IMP-28)"),
         (278, 285, "Notus cube (AXA XL) read and summed per site (B, C, I values, TIV, NIV)", replaced(1),
          "tc/inputs/ofiles.py (read_notus_cube)",
          "NOT-001 / NOT-002; a site without a coverage or with one twice becomes CHK-NOTUS-COVERAGE"),
-        (286, 297, "Notus values merged on the sites; pre-mapping exposure summary", planned(2),
-         "tc/exposure/notus.py, tc/exposure/summary.py",
-         "TODO-DOC: the Notus cube is merged with an inner join: a site missing from the cube is dropped silently"),
+        (286, 294, "Notus values merged on the sites; RESOLUTION", migrated(2), "tc/exposure/niv.py (niv_from_notus)",
+         "IMP-006; the inner join is kept (a site missing from the cube is left out) and reported by CHK-NOTUS-SITES"),
+        (295, 297, "pre-mapping exposure summary", planned(2), "tc/exposure/summary.py", ""),
         (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
          planned(2), "tc/exposure/mapping.py", "pass 1 also saves the exposure (Parquet) for import mapping=yes"),
     ],
@@ -446,15 +449,22 @@ FUNCTIONS = {
     ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
         planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; terrorism curves by structure"),
     ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
-        planned(2), "tc/exposure/financial.py", "keeps the financial tables of the kept sites"),
+        planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
+        "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
     ("start/0 - functions_vulnerability.R", "assess_exposure"): (
         planned(2), "tc/exposure/summary.py + tc/exposure/industrial.py",
         "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two"),
     ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (planned(2), "tc/exposure/summary.py", ""),
-    ("start/0 - functions_vulnerability.R", "get_NL1"): (planned(2), "tc/exposure/financial.py", "net loss, step 1"),
-    ("start/0 - functions_vulnerability.R", "get_NL2"): (planned(2), "tc/exposure/financial.py", "net loss, step 2"),
-    ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (planned(2), "tc/exposure/financial.py", ""),
-    ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (planned(2), "tc/exposure/financial.py", "NIV of each site"),
+    ("start/0 - functions_vulnerability.R", "get_NL1"): (
+        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "constraint tables; layer BLimit / BcLimit swapped as R "
+        "(IMP-25), reported"),
+    ("start/0 - functions_vulnerability.R", "get_NL2"): (
+        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "net loss of the contracts, sums as R (GForce in double, "
+        "the others exact); reused by the ELT (phase 4) with the damage ratios"),
+    ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (
+        migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "allocation to the sites by TIV; reused by the ELT"),
+    ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (
+        migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "IMP-005, BEN-003"),
     ("start/0 - functions_vulnerability.R", "computeLoss"): (planned(4), "tc/elt/losses.py", "net loss of the damaged sites"),
     ("start/0 - functions_vulnerability.R", "computeExpo"): (planned(4), "tc/elt/losses.py", ""),
     ("start/0 - functions_vulnerability.R", "get_net_loss_by_LOB"): (planned(4), "tc/elt/losses.py", ""),

@@ -15,6 +15,7 @@ wrong; this page says what the check is for.
 | [Run start](#run-start) | every run |
 | [parameters.xlsx](#parametersxlsx) | every run (the sheets of the run type) |
 | [O-files](#o-files) and [Notus cube](#notus-cube) | import |
+| [Financial conditions (NIV)](#financial-conditions-niv) | import without Notus cube |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
@@ -70,6 +71,25 @@ what the workbook refuses.
 | CHK-NOTUS-VALUE | error | An exposure is empty, not a number or negative. | Numbers with a dot, exposures >= 0. |
 | CHK-NOTUS-COVERAGE | error | A site misses one of the coverages B, C, I or has one twice, or a row has another coverage. The R tool dropped such a site, or counted it twice, without message. | One row per site and coverage B, C, I (0 when the site has no value). |
 | CHK-NOTUS-NET | warning | The net exposure of a row is above its gross exposure. | Check the cube. |
+| CHK-NOTUS-SITES | warning | Sites of the exposure missing from the cube (left out of the exposure, as the R tool did without message), or sites of the cube missing from the exposure (ignored). The message gives both counts and the TIV left out. | Use a cube and o-files of the same extract. |
+
+## Financial conditions (NIV)
+
+Without Notus cube, the NIV of each site is computed from the Clymene conditions exactly as the
+R tool does. Where the R tool reads a condition differently from the Clymene methodology, the
+tool does the same during the migration and says so with one of these warnings. They do not stop
+the run: they tell you which of your conditions the NIV does not apply as Clymene would.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-NIV-PCT-DEDUCT | warning | Deductibles between -1 and 0 (a percentage of the loss in Clymene) or below -1, per table and column. They are read as amounts, so the percentage is not applied and the NIV is overstated. | Nothing for now; the NIV will apply the percentage after the migration. |
+| CHK-NIV-MINMAX | warning | Minimum or maximum layer deductibles are given; they are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-GROUPS | warning | Constraints on groups of sites (contract or layer site constraints) are given; their deductibles and limits are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-LAYER-LIMIT | warning | Layer limits BLimit or BcLimit are given: BLimit is applied to Building and Contents together, BcLimit to Building alone. | Nothing for now; fixed after the migration. |
+| CHK-NIV-SITE-DEDUCT | warning | Site deductibles (Deduct) on sites without a site limit; they are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-LAYERS | warning | Contracts with several layers: only the first layer of each contract (order of the o-file) is used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-TWICE | warning | A site, a site constraint, a layer or a layer constraint written more than once: its loss is counted once per row. | Check the extract; the ids should be unique. |
+| CHK-NIV-RANGE | warning | Sites with a NIV above their TIV, or negative. | Usually explained by the warnings above (percentage deductibles, facultatives). |
 
 ## Area files
 
