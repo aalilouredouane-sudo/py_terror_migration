@@ -11,6 +11,7 @@ docs/r_inventory.md is generated from this module and the scan (build_r_inventor
 
 Statuses:
     Planned (phase N)       to migrate in phase N (target: Python module planned)
+    Migrated (phase N)      migrated in phase N, same purpose and design (target: the Python module)
     Replaced (phase N)      same purpose, new design, done in or planned for phase N (the reason is given)
     Dropped (dead code)     never run by the R tool (the scan finds no live caller, or the file is never loaded)
     Dropped (decision)      removed on purpose, the decision is given (AoC, weighting 2, spline...)
@@ -24,6 +25,7 @@ Tags used in the notes:
 """
 
 PLANNED = "Planned (phase {})"
+MIGRATED = "Migrated (phase {})"
 REPLACED = "Replaced (phase {})"
 DEAD = "Dropped (dead code)"
 DECISION = "Dropped (decision)"
@@ -34,6 +36,10 @@ AOC = "AoC: post-migration topic, left out"
 
 def planned(phase):
     return PLANNED.format(phase)
+
+
+def migrated(phase):
+    return MIGRATED.format(phase)
 
 
 def replaced(phase):
@@ -142,7 +148,7 @@ SECTIONS = {
         (16, 219, "functions only (see the functions)", planned(5), "-", ""),
     ],
     "start/0 - functions_load_gross_clymene_exposure.R": [
-        (1, 147, "functions only (see the functions)", planned(1), "-", ""),
+        (1, 147, "functions only (see the functions)", migrated(1), "-", "each function has its own phase (1 or 2)"),
     ],
     "start/0 - functions_vulnerability.R": [
         (1, 1306, "functions only (see the functions)", planned(3), "-", ""),
@@ -150,19 +156,27 @@ SECTIONS = {
     "icd/1 - load_exposure_data_1.R": [
         (1, 17, "sourcing of the functions, working folder", replaced(2), "tc/exposure/run.py", ""),
         (18, 38, "Clymene peril of the run and its parents / children", planned(2), "tc/exposure/perils.py", ""),
-        (39, 53, "Clymene referential; terrorism frequency correlation matrix cleaned", planned(1),
+        (39, 53, "Clymene referential; terrorism frequency correlation matrix cleaned", migrated(1),
          "tc/inputs/referentials.py", "referentials.xlsx (phase 1 proposal)"),
         (54, 73, "column names and types of the o-files", replaced(1), "tc/inputs/ofiles.py (schema in the code)",
          "CLYMENE_OFILE_REFERENCE.xlsx becomes a schema in the code"),
-        (74, 186, "the 11 o-files read and filtered on the peril, the layers, the contracts, the exclusions",
-         planned(2), "tc/exposure/ofiles.py", "polars; LAYER_COVERED_PERIL kept only for the import"),
+        (74, 84, "the 11 o-files found by name in the o-file folder", replaced(1), "tc/inputs/ofiles.py (find_ofiles)",
+         "an o-file missing or found twice becomes CHK-OFILE-MISSING / CHK-OFILE-TWICE (OFL-003)"),
+        (85, 186, "the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the "
+                  "contracts, the exclusions", planned(2),
+         "tc/inputs/ofiles.py (read_ofile: reading and types, phase 1, OFL-001), tc/exposure/ofiles.py (filters)",
+         "polars streaming; LAYER_COVERED_PERIL kept only for the import"),
         (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
         (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
                    "default STEC_LOB / SEGMENT / MULTISITE", planned(2), "tc/exposure/sites.py",
          "TODO-DOC: the coverage split (Alpha, Beta) is hard coded per LobTypeId although the LOB sheet of the "
          "referential has alpha / beta columns"),
-        (261, 297, "NIV: financial conditions, or the Notus cube (AXA XL); pre-mapping exposure summary",
-         planned(2), "tc/exposure/financial.py, tc/exposure/notus.py",
+        (261, 277, "NIV: financial conditions when there is no Notus cube", planned(2), "tc/exposure/financial.py", ""),
+        (278, 285, "Notus cube (AXA XL) read and summed per site (B, C, I values, TIV, NIV)", replaced(1),
+         "tc/inputs/ofiles.py (read_notus_cube)",
+         "NOT-001 / NOT-002; a site without a coverage or with one twice becomes CHK-NOTUS-COVERAGE"),
+        (286, 297, "Notus values merged on the sites; pre-mapping exposure summary", planned(2),
+         "tc/exposure/notus.py, tc/exposure/summary.py",
          "TODO-DOC: the Notus cube is merged with an inner join: a site missing from the cube is dropped silently"),
         (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
          planned(2), "tc/exposure/mapping.py", "pass 1 also saves the exposure (Parquet) for import mapping=yes"),
@@ -181,7 +195,8 @@ SECTIONS = {
         (1, 69, "exposure loaded from the import (RData), referential, structure and geocoding mapping",
          planned(4), "tc/elt/inputs.py", "Parquet read by columns (section 3.1 of the plan)"),
         (70, 257, "areas of the AoC steps (old and new maps)", DECISION, "-", AOC),
-        (258, 293, "areas read (one CSV per area), copied to the outputs", planned(1), "tc/inputs/areas.py", ""),
+        (258, 293, "areas read (one CSV per area), copied to the outputs", migrated(1),
+         "tc/inputs/areas.py, tc/run/run_info.py (inputs snapshot)", "ARE-001 to ARE-005"),
     ],
     "elt/2 - vulnerability_property.R": [
         (1, 17, "macro LoBs not modelled removed (e.g. motor)", planned(4), "tc/elt/inputs.py", "IMP-13"),
@@ -203,8 +218,11 @@ SECTIONS = {
          "no temporary CSV: results gathered in memory in a fixed order"),
     ],
     "yelt/3 - retreatement_yelt_first.R": [
-        (1, 15, "Clymene referential; terrorism frequency correlation matrix", planned(1), "tc/inputs/referentials.py", ""),
-        (16, 62, "ELTs read, WEIGHT / PROFILE added, segment and LoB columns", planned(5), "tc/simulation/inputs.py",
+        (1, 15, "Clymene referential; terrorism frequency correlation matrix", migrated(1), "tc/inputs/referentials.py",
+         "RFD-001, RFD-002"),
+        (16, 20, "ELT files listed; entity, peril, currency and area cut out of their names", replaced(1),
+         "tc/inputs/chaining.py (run_info.json of the ELT run)", "YELT-26; CHN-001 to CHN-004"),
+        (21, 62, "ELTs read, WEIGHT / PROFILE added, segment and LoB columns", planned(5), "tc/simulation/inputs.py",
          "YELT-20: ELT columns must match"),
         (63, 87, "areas copied to the outputs, per AoC step", DECISION, "-", AOC),
         (88, 100, "ELTs copied to the outputs (Central)", planned(5), "tc/simulation/inputs.py", ""),
@@ -213,10 +231,12 @@ SECTIONS = {
     "yelt/3 -load_hazard_generators.R": [
         (1, 68, "hazard of the AoC steps 4 and 5", DECISION, "-", AOC),
         (69, 125, "frequency and severity files read per macro zone and severity type, tested, copied",
-         planned(1), "tc/inputs/hazard.py", "YELT-16: zero frequency becomes a check"),
+         migrated(1), "tc/inputs/hazard.py", "YELT-16: zero frequency becomes a check"),
     ],
     "yelt/3 - yelt_generation.R": [
-        (1, 59, "weight referential, allocation of the areas to the RunIDs and macro zones", planned(5),
+        (1, 5, "allocation of the areas read", replaced(1), "tc/inputs/areas.py (read_allocation)",
+         "read as R (ARE-001), checked before the run: CHK-ALLOC-* (ARE-003)"),
+        (6, 59, "weight referential, allocation of the areas to the RunIDs and macro zones", planned(5),
          "tc/simulation/allocation.py", "MatchPersoFunction: exact float match of cut_area"),
         (60, 99, "input parameters saved per AoC step", DECISION, "-", AOC),
         (100, 130, "constants (number of trials, return periods), output folders", planned(5),
@@ -234,7 +254,9 @@ SECTIONS = {
         (1, 236, "functions only (see the functions)", planned(5), "-", ""),
     ],
     "yelt/3 - report_downsizing.R": [
-        (1, 36, "start: mapping of the LoBs saved", planned(6), "tc/downsizing/run.py", ""),
+        (1, 34, "start: mapping of the LoBs saved", planned(6), "tc/downsizing/run.py", ""),
+        (35, 36, "Clymene STEC LoB mapping read, column names in lower case", replaced(1),
+         "tc/inputs/catfile_mapping.py", "MAP-001; columns Clymene_LoB or Harp_Clymene_Lob"),
         (37, 290, "per RunID: yearly losses, full-size metrics and validation files (supplementation included)",
          planned(6), "tc/downsizing/metrics.py", "AoC branches inside are left out (" + AOC + ")"),
         (291, 965, "per macro zone: downsizing to 50 000 years, catfiles per segment, pool and Clymene LoBs, "
@@ -254,8 +276,8 @@ SECTIONS = {
     ],
     "supplementation/3 - datatreatment.R": [
         (1, 110, "supplementation input files read (multiline format, English / French / German)",
-         replaced(7), "tc/supplementation/inputs.py (copy of the multiline reading)",
-         "regional format detected automatically, as in the multiline tool"),
+         replaced(1), "tc/inputs/supplementation.py",
+         "format found per file; LoBs in the order of the correlation matrix, as R (SUP-001)"),
     ],
     "supplementation/3 - fit_frequency.R": [
         (1, 63, "frequency of the supplemented LoBs", replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
@@ -321,9 +343,11 @@ FUNCTIONS = {
     # runners and headless layer
     **{(runner, _RUNNER_DIR): (replaced(0), "main.py", "folder of the tool")
        for runner in ("run_import.R", "run_elt.R", "run_yelt.R", "run_visualisation.R")},
-    ("run_yelt.R", "hl_read_dist_choices"): (replaced(7), "tc/supplementation/inputs.py", "law of each fitted LoB"),
-    ("run_yelt.R", "hl_fitted_lobs"): (replaced(7), "tc/supplementation/inputs.py", ""),
-    ("run_yelt.R", "hl_get_dist_choice"): (replaced(7), "tc/supplementation/inputs.py", ""),
+    ("run_yelt.R", "hl_read_dist_choices"): (replaced(1), "tc/inputs/supplementation.py",
+                                              "law of each fitted LoB, in Distributions_LoB.csv (SUP-003)"),
+    ("run_yelt.R", "hl_fitted_lobs"): (replaced(1), "tc/inputs/supplementation.py (Supplementation.fitted_lobs)", ""),
+    ("run_yelt.R", "hl_get_dist_choice"): (replaced(1), "tc/inputs/supplementation.py (Supplementation.laws)",
+                                           "a fitted LoB without law: CHK-SUPP-LOB-SETS"),
     ("run_yelt.R", "hl_tab_suppp"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny tab"),
     ("run_yelt.R", "supplementation_action"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny button"),
     ("run_yelt.R", "hl_suppp_button"): (replaced(7), "tc/supplementation/run.py", "replay of a Shiny button"),
@@ -372,25 +396,31 @@ FUNCTIONS = {
     ("start/0 - inialization_variable.R", "p_sev"): (planned(5), "tc/hazard/severity.py", "cdf of the TNT mixture"),
     ("start/0 - inialization_variable.R", "q_sev"): (planned(5), "tc/hazard/severity.py",
                                                      "quantile of the TNT mixture (uniform + GPD), floor and cap"),
-    ("start/0 - inialization_variable.R", "r_sev"): (planned(1), "tc/inputs/hazard.py", "used to test the severity file"),
+    ("start/0 - inialization_variable.R", "r_sev"): (replaced(1), "tc/inputs/hazard.py",
+                                                     "used by R to test the severity file: its values are checked instead "
+                                                     "(CHK-SEV-*)"),
     ("start/0 - inialization_variable.R", "OEP_"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "OEP_inv_"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "fit.MME.nbinom"): (
         DEAD, "-", "overwritten by the copy of supplementation/3 - fit_frequency.R, sourced later"),
     ("start/0 - inialization_variable.R", "q_freq"): (planned(5), "tc/hazard/frequency.py", "Poisson / negative binomial"),
     ("start/0 - inialization_variable.R", "p_freq"): (DEAD, "-", ""),
-    ("start/0 - inialization_variable.R", "r_freq"): (planned(1), "tc/inputs/hazard.py", "used to test the frequency file"),
+    ("start/0 - inialization_variable.R", "r_freq"): (replaced(1), "tc/inputs/hazard.py",
+                                                      "used by R to test the frequency file: its values are checked "
+                                                      "instead (CHK-FREQ-*)"),
 
     # start/0 - functions_load_gross_clymene_exposure.R
     ("start/0 - functions_load_gross_clymene_exposure.R", "read_all_sheets"): (
-        replaced(1), "tc/inputs/excel.py", "openpyxl / pandas"),
+        replaced(1), "tc/inputs/parameters.py, tc/inputs/referentials.py", "openpyxl"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "set_colclass"): (
-        replaced(2), "tc/inputs/ofiles.py (typed schema)", "types set at reading"),
+        replaced(1), "tc/inputs/ofiles.py (OFILE_TABLES)", "types set at reading (OFL-001)"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
     ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
     ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
     ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "nomenclature_peril"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "nomenclature_peril"): (
+        migrated(1), "tc/inputs/perils.py (PERILS)",
+        "an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002)"),
 
     # start/0 - functions_vulnerability.R: split by step
     ("start/0 - functions_vulnerability.R", "earth.dist"): (planned(3), "tc/vulnerability/geodesy.py", "great-circle distance"),

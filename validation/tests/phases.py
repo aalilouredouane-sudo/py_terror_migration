@@ -9,6 +9,7 @@ for the R elements the phase has migrated or replaced, the tests that prove them
 
 R statuses (see r_classification.py):
     Planned (phase N)       not migrated yet: belongs to phase N
+    Migrated (phase N)      migrated in phase N, same purpose and design
     Replaced (phase N)      same purpose, new design, done in or planned for phase N
     Dropped (dead code)     never run by the R tool
     Dropped (decision)      removed on purpose (AoC, weighting 2, spline...)
@@ -117,6 +118,9 @@ PHASES = [
              "report_downsizing_functions.R from_clymene_to_lob_catfile (LoBs of the ELTs)",
              "tc/run/run_info.py, tc/inputs/chaining.py, tc/inputs/run_inputs.py",
              "CHN-001, CHN-002, CHN-003, CHN-004"),
+            ("every R crash of KNOWN_ISSUES.md of the R tool turned into a check, without message in R or found "
+             "late (validation/docs/r_differences.md)", "tool/checks.md (catalogue of the 82 check codes)",
+             "DOC-001"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
