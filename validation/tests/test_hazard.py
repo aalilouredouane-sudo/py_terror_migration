@@ -13,6 +13,7 @@ from tc.inputs.hazard import check_hazard_links, read_frequency, read_hazard, re
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.runs import write_elt_run
 from tests.test_areas import MAPPING_OK
 
 # Hazard folders of the R test inputs read by R and by the tool (HAZ-001).
@@ -245,8 +246,9 @@ class HazardTest(TraceableTestCase):
         )
         for number, (files, exit_expected, codes) in enumerate(cases, start=1):
             inputs = self.root / f"inputs_{number}"
-            for folder in ("elt_run", "hazard", "areas"):
+            for folder in ("hazard", "areas"):
                 (inputs / folder).mkdir(parents=True)
+            write_elt_run(inputs / "elt_run")
             for name, text in files.items():
                 (inputs / "hazard" / name).write_text(text, encoding="utf-8")
             (inputs / "areas" / ALLOCATION_FILE).write_text(ALLOCATION, encoding="utf-8")

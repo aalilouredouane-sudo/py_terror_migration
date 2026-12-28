@@ -8,7 +8,8 @@ Every module takes these names from here, so that a file is named in one place o
     logs/
         run.log                     every message of the run, with its time (console: short version)
         input_checks.csv            every error and warning found in the inputs
-    inputs_snapshot/                copy of parameters.xlsx and of the input files read (phase 1)
+    run_info.json                   what the run is and wrote, read by the next runs (tc/run/run_info.py)
+    inputs_snapshot/                copy of parameters.xlsx and of the small inputs of the run
 
     import run:
         exposure/                   one Parquet file per exposure table used after the import
@@ -31,6 +32,7 @@ LOGS_DIR = "logs"
 RUN_LOG_FILE = f"{LOGS_DIR}/run.log"
 CHECKS_FILE = f"{LOGS_DIR}/input_checks.csv"
 SNAPSHOT_DIR = "inputs_snapshot"
+RUN_INFO_FILE = "run_info.json"
 REPORT_FILE = "report.html"
 SUMMARY_FILE = "summary.xlsx"
 

@@ -1,0 +1,46 @@
+"""Run folders written for the tests of the chaining: an import or ELT run as the steps will leave it.
+
+The import (phase 2) and the ELT (phase 4) are not migrated yet: these folders hold the run_info.json the
+steps will write (tc/run/run_info.py), with the outputs the next runs read.
+"""
+
+from datetime import datetime
+
+from tc import __version__
+from tc.run.run_info import write_run_info
+
+MAPPED_LOB = "Property_AXA_GIE#PROPERTY_PER#GE_83000#AGENT"         # Clymene LoB of MAPPING_OK (test_areas)
+IDENTITY = {"entity": "AXA_GIE", "peril": "Terrorism", "conflagration_type": None, "currency": "EUR"}
+
+
+class _Settings:
+    """What write_run_info reads of the settings: the sheet General and the outputs of the step."""
+
+    def __init__(self, identity, outputs):
+        self.identity, self.outputs = identity, outputs
+
+    def get(self, sheet, key):
+        return self.identity.get(key)
+
+
+def write_run(folder, run_type, outputs=None, exit_code=0, identity=None, snapshot=None, version=__version__):
+    """A run folder with its run_info.json; returns the folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    settings = _Settings({**IDENTITY, **(identity or {})}, outputs or {})
+    write_run_info(folder, run_type, settings, exit_code, datetime(2027, 1, 15, 9, 0, 0), version,
+                   snapshot=snapshot)
+    return folder
+
+
+def elt_outputs(areas=("Geneva", "Zurich"), lobs=(MAPPED_LOB,), largest_tnt=25000.0):
+    """outputs of an ELT run: one ELT per area with its LoB columns and its largest TNT (kg)."""
+    return {"areas": {area: {"file": f"elt/{area}.csv", "lobs": list(lobs), "largest_tnt": largest_tnt}
+                      for area in areas}}
+
+
+def write_elt_run(folder, **outputs):
+    return write_run(folder, "elt", elt_outputs(**outputs))
+
+
+def write_import_run(folder):
+    return write_run(folder, "import")

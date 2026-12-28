@@ -12,6 +12,7 @@ from tc.inputs.catfile_mapping import check_mapping_lobs, read_catfile_mapping
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.runs import write_elt_run
 from tests.test_areas import ALLOCATION_OK, GENEVA_MAP
 
 MAPPING_FILE = "Mapping_Clymene_STECLoB.csv"
@@ -180,8 +181,9 @@ class CatfileMappingTest(TraceableTestCase):
                 ("LobSTEC,Segment,Entity\nGS,Property,E\n", orchestration.EXIT_INPUT_ERRORS, {"CHK-MAP-COLUMNS"}),
                 (HEADER + "GS,Property,E,N,B,L,K1\n", orchestration.EXIT_NOT_AVAILABLE, set())), start=1):
             inputs = self.root / f"inputs_{number}"
-            for folder in ("elt_run", "hazard", "areas"):
+            for folder in ("hazard", "areas"):
                 (inputs / folder).mkdir(parents=True)
+            write_elt_run(inputs / "elt_run", lobs=("K1",))
             (inputs / "areas" / "Geneva.csv").write_text(GENEVA_MAP, encoding="utf-8")
             (inputs / "areas" / "YELT_areas_allocation.csv").write_text(ALLOCATION_OK, encoding="utf-8")
             (inputs / "hazard" / "MM_X_Frequency_CHE.csv").write_text('"","mean","var"\n"1",0.09,0.1027\n',

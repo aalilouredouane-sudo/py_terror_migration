@@ -15,6 +15,7 @@ from tc.inputs.referentials import REFERENTIALS_FILE, read_referentials
 from tc.inputs.run_inputs import _referential_lists
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.runs import write_elt_run, write_import_run
 
 # Area folders of the R test inputs read by R and by the tool (ARE-001): every layout met in the tests.
 PARITY_FOLDERS = (
@@ -348,7 +349,7 @@ class AreasTest(TraceableTestCase):
              orchestration.EXIT_INPUT_ERRORS, {"CHK-ALLOC-SUM"}),
             ("yelt", {"AreaOne.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP,
                       ALLOCATION_FILE: ALLOCATION_OK.replace("Geneva", "AreaOne")}, "Predefined weights",
-             orchestration.EXIT_INPUT_ERRORS, {"CHK-AREA-CITY"}),
+             orchestration.EXIT_INPUT_ERRORS, {"CHK-AREA-CITY", "CHK-CHAIN-AREA"}),
             ("elt", {"Geneva.csv": GENEVA_MAP}, "Equiprobable", orchestration.EXIT_NOT_AVAILABLE, set()),
             ("yelt", {"Geneva.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP, ALLOCATION_FILE: ALLOCATION_OK},
              "Predefined weights", orchestration.EXIT_NOT_AVAILABLE, set()),
@@ -356,8 +357,9 @@ class AreasTest(TraceableTestCase):
         for number, (run_type, files, weighting, exit_expected, codes) in enumerate(cases, start=1):
             inputs = self.root / f"inputs_{number}"
             inputs.mkdir()
-            for folder in ("import_run", "elt_run", "hazard"):
-                (inputs / folder).mkdir()
+            (inputs / "hazard").mkdir()
+            write_import_run(inputs / "import_run")
+            write_elt_run(inputs / "elt_run")
             areas = inputs / "areas"
             areas.mkdir()
             for file_name, text in files.items():

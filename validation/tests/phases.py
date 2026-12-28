@@ -71,10 +71,12 @@ PHASES = [
                    "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
                    "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
                    "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R",
-                   "tc/inputs/supplementation.py", "validation/parity/dump_r_supplementation.R"],
+                   "tc/inputs/supplementation.py", "validation/parity/dump_r_supplementation.R",
+                   "tc/run/run_info.py", "tc/inputs/chaining.py"],
         "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
                   + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]) + _ids("OFL", [1, 2, 3, 4, 5])
-                  + _ids("NOT", [1, 2]) + _ids("SUP", [1, 2, 3, 4, 5]),
+                  + _ids("NOT", [1, 2]) + _ids("SUP", [1, 2, 3, 4, 5])
+                  + _ids("CHN", [1, 2, 3, 4]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
@@ -110,6 +112,11 @@ PHASES = [
              "run_yelt.R hl_read_dist_choices (law file), supplementation/3 - random_loss_generator.R lines 84-89 "
              "and random_loss_generatorF.R reduce_correlation_matrix (matrix with the property)",
              "tc/inputs/supplementation.py, tc/inputs/run_inputs.py", "SUP-001, SUP-002, SUP-003, SUP-004, SUP-005"),
+            ("yelt/3 - retreatement_yelt_first.R lines 17-18 (entity, peril, currency, area cut out of the ELT file "
+             "name), yelt/3 - yelt_functions.R get_YELT (ELT of each allocated area, TNT columns of the severity), "
+             "report_downsizing_functions.R from_clymene_to_lob_catfile (LoBs of the ELTs)",
+             "tc/run/run_info.py, tc/inputs/chaining.py, tc/inputs/run_inputs.py",
+             "CHN-001, CHN-002, CHN-003, CHN-004"),
         ],
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "

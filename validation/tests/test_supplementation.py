@@ -14,6 +14,7 @@ from tc.inputs.supplementation import (CORRELATION_FILE, CUSTOM_FILE, DISTRIBUTI
                                        MISS_FACTORS_FILE, PARETO_RT, SCENARIOS_FILE, WEIBULL, read_supplementation)
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.runs import write_elt_run
 from tests.test_areas import ALLOCATION_OK, GENEVA_MAP, MAPPING_OK
 
 FIT_LAWS = R_TEST_INPUTS / "supplementation_FAKE_fit_distributions.csv"     # LoBName,Dist of the R tests
@@ -23,6 +24,7 @@ SCENARIOS = "LoBName,Threshold,RP1,Loss_RP1,RP2,Loss_RP2,Limit\nSupp_A,100,500,2
             "Supp_B,50,600,1000,2500,8000,30000\n"
 LAWS = "LoBName,Dist\nSupp_A,Weibull\nSupp_B,Lognormale\n"
 CUSTOM = "Percentile,Supp_C\n0,100\n0.5,500\n1,2000\n"
+SUPP_MAPPING_ROWS = "GS,Health,AXA_GIE,AGENT,GE_83000,HEALTH,Supp_A\nGS,Life,AXA_GIE,AGENT,GE_83000,LIFE,Supp_B\n"
 
 # Supplementation folders of the R tests read by R and by the tool: folder, format of the R run (SUP-001).
 PARITY_CASES = (
@@ -332,8 +334,9 @@ class SupplementationTest(TraceableTestCase):
                 ("Yes", valid, 0.75, orchestration.EXIT_NOT_AVAILABLE, set()),
                 ("No", broken, 0.75, orchestration.EXIT_NOT_AVAILABLE, set())), start=1):
             inputs = self.root / f"inputs_{number}"
-            for folder in ("elt_run", "hazard", "areas", "supp"):
+            for folder in ("hazard", "areas", "supp"):
                 (inputs / folder).mkdir(parents=True)
+            write_elt_run(inputs / "elt_run")
             (inputs / "areas" / "Geneva.csv").write_text(GENEVA_MAP, encoding="utf-8")
             (inputs / "areas" / "YELT_areas_allocation.csv").write_text(ALLOCATION_OK, encoding="utf-8")
             (inputs / "hazard" / "MM_X_Frequency_CHE.csv").write_text('"","mean","var"\n"1",0.09,0.1027\n',
@@ -341,7 +344,8 @@ class SupplementationTest(TraceableTestCase):
             (inputs / "hazard" / "MM_X_Severity_Terror.csv").write_text(
                 '"","sev_param1","sev_param2","sev_param3","size","b1"\n"1",0,250,NA,0.7,NA\n'
                 '"2",0.8,250,150,0.3,20001\n', encoding="utf-8")
-            (inputs / "Mapping_Clymene_STECLoB.csv").write_text(MAPPING_OK, encoding="utf-8")
+            (inputs / "Mapping_Clymene_STECLoB.csv").write_text(
+                MAPPING_OK + (SUPP_MAPPING_ROWS if asked == "Yes" else ""), encoding="utf-8")
             for name, text in files.items():
                 (inputs / "supp" / name).write_text(text, encoding="utf-8")
             build_parameters_workbook(inputs / PARAMETERS_FILE, values={

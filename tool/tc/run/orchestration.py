@@ -9,7 +9,8 @@ Order of a run:
        the step;
     4. run the step (filled phase by phase: import in phase 2, elt in phase 4, yelt in phases 5 to 7,
        decision-helper in phase 7);
-    5. write logs/input_checks.csv and say how the run ended.
+    5. write logs/input_checks.csv and run_info.json (read by the next runs, with inputs_snapshot/ copied
+       after the settings: tc/run/run_info.py) and say how the run ended.
 
 Exit codes (returned to the command prompt, used by scripts that chain runs):
     0  the run is complete
@@ -32,6 +33,7 @@ from tc.common.logs import close_logging, log_issues, setup_logging
 from tc.inputs.referentials import ReferentialsError, default_referentials_path, read_referentials
 from tc.inputs.run_inputs import load_run_inputs
 from tc.inputs.settings import load_settings
+from tc.run.run_info import snapshot_inputs, write_run_info
 
 RUN_TYPES = ("import", "elt", "yelt", "decision-helper")
 TOOL_DIR = Path(__file__).resolve().parents[2]          # the folder of main.py and referentials.xlsx
@@ -118,6 +120,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
     log = IssueLog()
     label = f"{run_type} (second pass of the custom mapping)" if mapping_done else run_type
     code = EXIT_RUN_ERROR     # until the run says otherwise (also on Ctrl+C)
+    started, settings, snapshot = datetime.now(), None, {}
     try:
         logger.info(f"TC tool {__version__} - run type: {label}")
         logger.info(f"Inputs : {inputs_dir}")
@@ -127,6 +130,8 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
 
         check_input_folder(inputs_dir, log)
         settings = None if log.has_errors else load_settings(inputs_dir, run_type, log)
+        if (inputs_dir / PARAMETERS_FILE).is_file():
+            snapshot = snapshot_inputs(settings, inputs_dir, run_dir, log)
         if settings is not None and mapping_done and settings.get("Import", "mapping_mode") != "custom":
             log.error("CHK-MAPPING-MODE", "import mapping=yes is the second pass of the custom mapping, but the "
                       "mapping of the sites is not Custom", PARAMETERS_FILE, "sheet Import, Mapping of the sites",
@@ -152,6 +157,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
     finally:
         log_issues(logger, "Check", log)
         write_checks(run_dir / CHECKS_FILE, log)
+        write_run_info(run_dir, run_type, settings, code, started, __version__, mapping_done, snapshot)
         endings = {
             EXIT_DONE: "Run complete.",
             EXIT_INPUT_ERRORS: f"Run stopped: {len(log.errors)} input error(s), nothing was calculated. "

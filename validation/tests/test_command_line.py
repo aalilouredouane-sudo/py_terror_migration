@@ -17,6 +17,7 @@ from tc.inputs.parameters import build_parameters_workbook
 from tc.common.logs import get_logger
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
+from tests.runs import write_import_run
 
 _spec = importlib.util.spec_from_file_location("tc_main", paths.TOOL_DIR / "main.py")
 main = importlib.util.module_from_spec(_spec)
@@ -35,8 +36,9 @@ class RunFolderTest(TraceableTestCase):
         self.root = Path(self._tmp.name)
         self.inputs = self.root / "inputs"
         self.inputs.mkdir()
-        for folder in ("ofiles", "import_run", "areas"):
+        for folder in ("ofiles", "areas"):
             (self.inputs / folder).mkdir()
+        write_import_run(self.inputs / "import_run")
         (self.inputs / "areas" / "Geneva.csv").write_text(
             "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Neutral,_EDU_0.006\n", encoding="utf-8")
         for suffix, columns in OFILE_TABLES.values():          # o-files with their header only
