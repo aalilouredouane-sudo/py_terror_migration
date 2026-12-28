@@ -125,7 +125,18 @@ PHASES = [
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
      "industrial sites, Parquet exposure. Chaining: a real import run writes the run_info.json an ELT run accepts "
-     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).", "python": [], "tests": [], "r_evidence": []},
+     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).",
+     "python": ["tc/inputs/perils.py (run_peril_ids)", "tc/exposure/portfolio.py", "validation/parity/dump_r_portfolio.R",
+                "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py"],
+     "tests": _ids("IMP", [1, 2]) + _ids("BEN", [1]),
+     "r_evidence": [
+         ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
+          "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
+          "tc/inputs/perils.py run_peril_ids", "IMP-002"),
+         ("icd/1 - load_exposure_data_1.R lines 86-185 (the 11 o-files read with fread and filtered on the peril, "
+          "the layers, the contracts, the exclusions, the sites)",
+          "tc/exposure/portfolio.py read_portfolio", "IMP-001, BEN-001"),
+     ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "

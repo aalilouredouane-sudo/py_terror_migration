@@ -155,7 +155,8 @@ SECTIONS = {
     ],
     "icd/1 - load_exposure_data_1.R": [
         (1, 17, "sourcing of the functions, working folder", replaced(2), "tc/exposure/run.py", ""),
-        (18, 38, "Clymene peril of the run and its parents / children", planned(2), "tc/exposure/perils.py", ""),
+        (18, 38, "Clymene peril of the run and its parents / children", migrated(2),
+         "tc/inputs/perils.py (run_peril_ids)", "IMP-002"),
         (39, 53, "Clymene referential; terrorism frequency correlation matrix cleaned", migrated(1),
          "tc/inputs/referentials.py", "referentials.xlsx (phase 1 proposal)"),
         (54, 73, "column names and types of the o-files", replaced(1), "tc/inputs/ofiles.py (schema in the code)",
@@ -163,9 +164,10 @@ SECTIONS = {
         (74, 84, "the 11 o-files found by name in the o-file folder", replaced(1), "tc/inputs/ofiles.py (find_ofiles)",
          "an o-file missing or found twice becomes CHK-OFILE-MISSING / CHK-OFILE-TWICE (OFL-003)"),
         (85, 186, "the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the "
-                  "contracts, the exclusions", planned(2),
-         "tc/inputs/ofiles.py (read_ofile: reading and types, phase 1, OFL-001), tc/exposure/ofiles.py (filters)",
-         "polars streaming; LAYER_COVERED_PERIL kept only for the import"),
+                  "contracts, the exclusions", migrated(2),
+         "tc/exposure/portfolio.py (read_portfolio), tc/inputs/ofiles.py (read_ofile: reading and types, phase 1)",
+         "polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4.6 "
+         "times faster, 1 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import"),
         (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
         (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
                    "default STEC_LOB / SEGMENT / MULTISITE", planned(2), "tc/exposure/sites.py",
@@ -414,10 +416,10 @@ FUNCTIONS = {
         replaced(1), "tc/inputs/parameters.py, tc/inputs/referentials.py", "openpyxl"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "set_colclass"): (
         replaced(1), "tc/inputs/ofiles.py (OFILE_TABLES)", "types set at reading (OFL-001)"),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "nomenclature_peril"): (
         migrated(1), "tc/inputs/perils.py (PERILS)",
         "an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002)"),

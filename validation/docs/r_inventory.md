@@ -20,8 +20,9 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Dropped (dead code) | 1604 | 49 |
 | Dropped (decision) | 1043 | 3 |
 | Migrated (phase 1) | 100 | 1 |
+| Migrated (phase 2) | 131 | 4 |
 | Not migrated (debug) | 9 | 1 |
-| Planned (phase 2) | 768 | 11 |
+| Planned (phase 2) | 637 | 7 |
 | Planned (phase 3) | 133 | 9 |
 | Planned (phase 4) | 439 | 6 |
 | Planned (phase 5) | 513 | 8 |
@@ -113,11 +114,11 @@ Code outside the functions, by line range.
 | `headless/DistributionS4_fallback.R` | 1-1433 | S4 classes and methods of the severity and frequency laws | Replaced (phase 7) | tc/supplementation/ (copy of the multiline port of DistributionS4) | the multiline port is proven against R; the real DistributionS4 is checked on the AXA PC (ENV-01) |
 | `headless/common.R` | 1-369 | package list, parameter reading, output folder, log, sourcing of the start scripts | Replaced (phase 0) | main.py (packages), tc/common/logs.py, tc/run/orchestration.py | the parameter reading itself is phase 1 (parameters.xlsx) |
 | `icd/1 - load_exposure_data_1.R` | 1-17 | sourcing of the functions, working folder | Replaced (phase 2) | tc/exposure/run.py |  |
-| `icd/1 - load_exposure_data_1.R` | 18-38 | Clymene peril of the run and its parents / children | Planned (phase 2) | tc/exposure/perils.py |  |
+| `icd/1 - load_exposure_data_1.R` | 18-38 | Clymene peril of the run and its parents / children | Migrated (phase 2) | tc/inputs/perils.py (run_peril_ids) | IMP-002 |
 | `icd/1 - load_exposure_data_1.R` | 39-53 | Clymene referential; terrorism frequency correlation matrix cleaned | Migrated (phase 1) | tc/inputs/referentials.py | referentials.xlsx (phase 1 proposal) |
 | `icd/1 - load_exposure_data_1.R` | 54-73 | column names and types of the o-files | Replaced (phase 1) | tc/inputs/ofiles.py (schema in the code) | CLYMENE_OFILE_REFERENCE.xlsx becomes a schema in the code |
 | `icd/1 - load_exposure_data_1.R` | 74-84 | the 11 o-files found by name in the o-file folder | Replaced (phase 1) | tc/inputs/ofiles.py (find_ofiles) | an o-file missing or found twice becomes CHK-OFILE-MISSING / CHK-OFILE-TWICE (OFL-003) |
-| `icd/1 - load_exposure_data_1.R` | 85-186 | the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the contracts, the exclusions | Planned (phase 2) | tc/inputs/ofiles.py (read_ofile: reading and types, phase 1, OFL-001), tc/exposure/ofiles.py (filters) | polars streaming; LAYER_COVERED_PERIL kept only for the import |
+| `icd/1 - load_exposure_data_1.R` | 85-186 | the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the contracts, the exclusions | Migrated (phase 2) | tc/exposure/portfolio.py (read_portfolio), tc/inputs/ofiles.py (read_ofile: reading and types, phase 1) | polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4.6 times faster, 1 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import |
 | `icd/1 - load_exposure_data_1.R` | 187-190 | count of filled cells per o-file column (import report) | Planned (phase 2) | tc/exposure/summary.py |  |
 | `icd/1 - load_exposure_data_1.R` | 191-260 | site attributes (country, occupancy, entity, LoB...), split of the values by coverage, default STEC_LOB / SEGMENT / MULTISITE | Planned (phase 2) | tc/exposure/sites.py | TODO-DOC: the coverage split (Alpha, Beta) is hard coded per LobTypeId although the LOB sheet of the referential has alpha / beta columns |
 | `icd/1 - load_exposure_data_1.R` | 261-277 | NIV: financial conditions when there is no Notus cube | Planned (phase 2) | tc/exposure/financial.py |  |
@@ -267,10 +268,10 @@ Code outside the functions, by line range.
 | `run_yelt.R` | `hl_suppp_button` | 317-350 | yes | Replaced (phase 7) | tc/supplementation/run.py | replay of a Shiny button |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `read_all_sheets` | 9-22 | yes | Replaced (phase 1) | tc/inputs/parameters.py, tc/inputs/referentials.py | openpyxl |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `set_colclass` | 24-41 | yes | Replaced (phase 1) | tc/inputs/ofiles.py (OFILE_TABLES) | types set at reading (OFL-001) |
-| `start/0 - functions_load_gross_clymene_exposure.R` | `perils_parents` | 47-67 | yes | Planned (phase 2) | tc/exposure/perils.py |  |
-| `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_parents` | 69-72 | yes | Planned (phase 2) | tc/exposure/perils.py |  |
-| `start/0 - functions_load_gross_clymene_exposure.R` | `perils_enfants` | 74-96 | yes | Planned (phase 2) | tc/exposure/perils.py |  |
-| `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_enfants` | 98-101 | yes | Planned (phase 2) | tc/exposure/perils.py |  |
+| `start/0 - functions_load_gross_clymene_exposure.R` | `perils_parents` | 47-67 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
+| `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_parents` | 69-72 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
+| `start/0 - functions_load_gross_clymene_exposure.R` | `perils_enfants` | 74-96 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
+| `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_enfants` | 98-101 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `nomenclature_peril` | 103-145 | yes | Migrated (phase 1) | tc/inputs/perils.py (PERILS) | an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002) |
 | `start/0 - functions_vulnerability.R` | `earth.dist` | 12-25 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | great-circle distance |
 | `start/0 - functions_vulnerability.R` | `dist.approx` | 32-41 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | flat approximation |

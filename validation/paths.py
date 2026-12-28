@@ -53,6 +53,10 @@ R_REFERENCE_TAG = "headless-v1.0-evidence"
 R_TEST_ROOT = WORK_DIR / "o_r_terrorism_shiny_deletion"
 R_TEST_INPUTS = R_TEST_ROOT / "inputs"
 R_TEST_CAMPAIGNS = R_TEST_ROOT / "outputs" / "test_campaigns"
+# Real o-files of one entity for the parity and the benchmark of the import on real volumes (BEN-001). Default:
+# the Clymene extract of CHE (2.4 GB, 6.2 million sites), the only one available so far; TC_BENCHMARK_OFILES gives
+# the folder of another entity (to run on the heaviest ones). The tests that need it are skipped when it is absent.
+BENCHMARK_OFILES = Path(os.environ.get("TC_BENCHMARK_OFILES", WORK_DIR.parent / "tc" / "inputs" / "che" / "ofiles"))
 # Campaigns of the R test cases kept as reference, latest first: a case is taken from the first
 # campaign that ran it (the other campaigns of the same day are superseded).
 R_REFERENCE_CAMPAIGNS = ("final_20261226", "elt20_20261226", "elt09_20261226", "night_20261226")
