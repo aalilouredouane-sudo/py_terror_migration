@@ -59,6 +59,7 @@ what the workbook refuses.
 | CHK-OFILE-COLUMNS | error | A column used by the tool is missing from an o-file. | The o-files must come from the Clymene extract the tool was built for. |
 | CHK-OFILE-READ | error | An o-file cannot be read. | Give the o-files as exported by Clymene (UTF-8, separator `;`). |
 | CHK-OFILE-TYPE | error | Text in a number column (e.g. a decimal comma), on the rows kept by the import. | Export again: numbers with a dot and no thousands separator. |
+| CHK-SITE-SPLIT | warning | Sites given as one value (Value) or as Building + Contents (BcValue) belong to contracts whose LoB has no split coefficient (LobTypeId outside 8 to 14, or none). As the R tool, they are split with -1: one coverage becomes negative and another one too high, the total stays. | Check the LoB of these contracts in Clymene. The split will be fixed after the migration. |
 
 ## Notus cube
 

@@ -1,4 +1,5 @@
-"""Import step (tc/exposure/): the portfolio of the peril read from the o-files as R builds it, its speed on real o-files."""
+"""Import step (tc/exposure/): the portfolio of the peril read from the o-files as R builds it, the attributes and
+split values of its sites, their speed on real o-files."""
 
 import csv
 import platform
@@ -11,11 +12,13 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from paths import BENCHMARK_OFILES, PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
+from paths import BENCHMARK_OFILES, PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, TOOL_DIR, r_environment, rscript
 from tc.common.issues import IssueLog
 from tc.exposure.portfolio import PORTFOLIO_TABLES, read_portfolio
+from tc.exposure.sites import add_site_attributes
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles
 from tc.inputs.perils import PERILS, run_peril_ids
+from tc.inputs.referentials import REFERENTIALS_FILE, read_referentials
 from tests.evidence import TraceableTestCase
 from tests.test_ofiles import read_r_table, table_differences, write_fake_ofiles
 
@@ -58,6 +61,48 @@ EDGE_ROWS = {
                                         {"PerilTypeId": "12", "SiteId": "990000102", "Deduct": "100"},
                                         {"PerilTypeId": "1", "SiteId": "NULL", "Deduct": "100"}],
 }
+# Rows added to the edge o-files for the site attributes (IMP-003, IMP-004): contracts whose LoB has no split
+# coefficient in R (99, none), a contract id written twice, a contract with two layers, ids absent from the
+# referentials, sites given with Value, BcValue or both.
+SITE_ROWS = {
+    "output.FILE_LAYER_COVERED_PERIL.txt": [{"DatasetId": "1", "LayerId": "990000003", "PerilTypeId": "12"},
+                                            {"DatasetId": "1", "LayerId": "990000004", "PerilTypeId": "12"},
+                                            {"DatasetId": "1", "LayerId": "990000005", "PerilTypeId": "1"}],
+    "output.FILE_LAYER.txt": [{"Id": "990000003", "ContractId": "990000010", "OriginalId": "FIRST_LAYER_FAKE",
+                               "Share": "1"},
+                              {"Id": "990000004", "ContractId": "990000010", "OriginalId": "SECOND_LAYER_FAKE",
+                               "Share": "1"},
+                              {"Id": "990000005", "ContractId": "990000011", "OriginalId": "LOB_NONE_LAYER_FAKE",
+                               "Share": "1"}],
+    # LoB 99 (no coefficient), an entity id absent from the referentials, no business unit; the same contract id
+    # written again with LoB 10 (R takes the first row); a contract without LoB
+    "output.FILE_CONTRACT.txt": [{"Id": "990000010", "OriginalId": "LOB_99_FAKE", "ClientName": "LOB_99_FAKE",
+                                  "LobTypeId": "99", "EntityTypeId": "999999", "NetworkTypeId": "410",
+                                  "BusinessUnitTypeId": "NULL"},
+                                 {"Id": "990000010", "OriginalId": "DUPLICATE_FAKE", "ClientName": "DUPLICATE_FAKE",
+                                  "LobTypeId": "10", "EntityTypeId": "419", "NetworkTypeId": "410",
+                                  "BusinessUnitTypeId": "469"},
+                                 {"Id": "990000011", "OriginalId": "LOB_NONE_FAKE", "ClientName": "LOB_NONE_FAKE",
+                                  "LobTypeId": "NULL", "EntityTypeId": "419", "NetworkTypeId": "410",
+                                  "BusinessUnitTypeId": "469"}],
+    "output.FILE_SITE.txt": [{"Id": "990000201", "OriginalId": "SPLIT_LOB_99_FAKE", "ContractId": "990000010",
+                              "CountryId": "99999", "OccupancyTypeId": "NULL", "Value": "1000"},
+                             {"Id": "990000202", "OriginalId": "SPLIT_LOB_NONE_FAKE", "ContractId": "990000011",
+                              "CountryId": "756", "OccupancyTypeId": "43", "BcValue": "500", "IValue": "100"},
+                             {"Id": "990000203", "OriginalId": "VALUE_AND_BCI_FAKE", "ContractId": "990000009",
+                              "CountryId": "756", "Value": "1000", "BcValue": "3", "BValue": "7", "IValue": "9"},
+                             {"Id": "990000204", "OriginalId": "BC_ONLY_FAKE", "ContractId": "990000009",
+                              "CountryId": "756", "BcValue": "800"},
+                             {"Id": "990000205", "OriginalId": "C_ONLY_FAKE", "ContractId": "990000009",
+                              "CountryId": "756", "CValue": "50"}],
+}
+# (label, o-file folder: "test", "industrial" or "sites" (edge rows and SITE_ROWS), peril code)
+SITE_CASES = (
+    ("o-files of the R tests, Terrorism", "test", "TE"),
+    ("industrial o-files of the R tests, Conflagration", "industrial", "CF"),
+    ("FAKE, edge and site rows, Terrorism", "sites", "TE"),
+    ("FAKE, edge and site rows, Conflagration", "sites", "CF"),
+)
 # (label, o-file folder: "test", "industrial" or "edge", peril code)
 PORTFOLIO_CASES = (
     ("o-files of the R tests, Terrorism", "test", "TE"),
@@ -83,6 +128,21 @@ def tool_portfolio(folder, code):
     log = IssueLog()
     portfolio = read_portfolio(check_ofile_columns(find_ofiles(folder, log), log), run_peril_ids(code), log)
     return portfolio, log
+
+
+def tool_sites(folder, code):
+    """Portfolio of the tool with the attributes of its sites, and the issues."""
+    portfolio, log = tool_portfolio(folder, code)
+    add_site_attributes(portfolio, read_referentials(TOOL_DIR / REFERENTIALS_FILE), log)
+    return portfolio, log
+
+
+def as_r_values(frame):
+    """A table of the tool as R writes it: logicals as TRUE / FALSE, integers as doubles."""
+    return frame.with_columns(
+        [pl.col(c).replace_strict({True: "TRUE", False: "FALSE"}, return_dtype=pl.String)
+         for c in frame.columns if frame[c].dtype == pl.Boolean]
+        + [pl.col(c).cast(pl.Float64) for c in frame.columns if frame[c].dtype.is_integer()])
 
 
 def frame_differences(tool, r_frame):
@@ -212,6 +272,97 @@ class PortfolioTest(TraceableTestCase):
             self.check_equal(f"edge rows, {code}: sites written by hand that are kept",
                              edge["SITE"].filter(fake_sites)["OriginalId"].to_list(), expected)
 
+    def sites_folder(self):
+        folder = self.edge_folder()
+        add_rows(folder, SITE_ROWS)
+        return folder
+
+    def r_sites(self, folder, code, out, decimal=False):
+        environment = r_environment()
+        if decimal:
+            environment["TC_DECIMAL17"] = "1"
+        process = subprocess.run([str(rscript()), str(PARITY_DIR / "dump_r_sites.R"), str(R_TOOL_DIR), str(out),
+                                  str(folder), "CF" if code == "CF" else "TE", code],
+                                 capture_output=True, text=True, env=environment)
+        self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+        return out
+
+    def test_site_attributes_parity_with_r(self):
+        """[IMP-003] The sites get the attributes and the B / C / I values of R
+
+        Purpose: the attributes (country, occupancy, entity, LoB, STEC_LOB key) and the split of the values into
+            Building, Contents and BI feed the mapping files, the NIV and the ELT; a site split or keyed
+            differently from R would change the exposure of each coverage and the LoB of its losses.
+        Source: R 3.5.2 running icd/1 - load_exposure_data_1.R line 43 (referentials of www/), lines 86-185
+            (portfolio) and 191-257 (attributes, split, STEC_LOB, LayerOriginalId) itself
+            (validation/parity/dump_r_sites.R), against tc.exposure.sites.add_site_attributes with referentials.xlsx,
+            on: the o-files of the R tests (Terrorism), the industrial o-files (Conflagration), and the o-files with
+            the FAKE and edge rows of IMP-001 plus SITE_ROWS (a LoB without coefficient, a contract without LoB, a
+            contract id written twice, a contract with two layers, ids absent from the referentials, a site given
+            with Value and B / C / I values, with BcValue only, with CValue only), for TE and CF.
+        Expected: for each case the same columns as R in the same order, every value equal to R (numbers to the
+            bit; fewer than 10 values one bit away in fread, as IMP-001). On the site rows, as R: Value replaces
+            the BcValue and IValue given (VALUE_AND_BCI_FAKE: B 0.75 x 0.9 x 1000); a missing B, C or I is 0; the
+            first row of a contract id written twice gives the LoB (99, not 10); the first layer of the contract
+            gives LayerOriginalId; an id absent from the referentials gives a missing name, written NA in STEC_LOB;
+            a LoB without coefficient splits with -1 (SPLIT_LOB_99_FAKE: B 1000, C -2000, I 2000).
+        """
+        self.require_r()
+        folders = {"test": OFILES, "industrial": INDUSTRIAL_OFILES, "sites": self.sites_folder()}
+        for number, (label, folder, code) in enumerate(SITE_CASES):
+            out = self.r_sites(folders[folder], code, self.root / f"r_sites_{number}")
+            portfolio, _ = tool_sites(folders[folder], code)
+            sites = as_r_values(portfolio["SITE"])
+            r_table = read_r_table(out / "SITE.csv")
+            self.check_equal(f"{label}: SITE columns", sites.columns, list(r_table))
+            types = {column: "numeric" if sites[column].dtype == pl.Float64 else "character"
+                     for column in sites.columns}
+            differences, bits = table_differences(sites, r_table, types)
+            self.check_equal(f"{label}: SITE ({sites.height} rows) values different from R", differences[:5], [])
+            self.check_true(f"{label}: values one bit away in R (fread)", bits < 10, str(bits))
+
+        sites = tool_sites(folders["sites"], "TE")[0]["SITE"]
+        network = sites.filter(pl.col("OriginalId") == "SPLIT_LOB_99_FAKE")["Network"][0]
+        rows = {row["OriginalId"]: row for row in sites.filter(pl.col("OriginalId").is_in(
+            ["SPLIT_LOB_99_FAKE", "SPLIT_LOB_NONE_FAKE", "VALUE_AND_BCI_FAKE", "BC_ONLY_FAKE", "C_ONLY_FAKE"])
+        ).iter_rows(named=True)}
+        values = {name: (row["BValue"], row["CValue"], row["IValue"], row["Value"], row["BcValue"])
+                  for name, row in rows.items()}
+        self.check_equal("site rows: B, C, I, Value, BcValue", values, {
+            "SPLIT_LOB_99_FAKE": (1000.0, -2000.0, 2000.0, None, None),
+            "SPLIT_LOB_NONE_FAKE": (-500.0, 1000.0, 100.0, None, None),
+            "VALUE_AND_BCI_FAKE": (0.75 * (0.9 * 1000), (1 - 0.75) * (0.9 * 1000), (1 - 0.9) * 1000, None, None),
+            "BC_ONLY_FAKE": (0.75 * 800, (1 - 0.75) * 800, 0.0, None, None),
+            "C_ONLY_FAKE": (0.0, 50.0, 0.0, None, None)})
+        lob99 = rows["SPLIT_LOB_99_FAKE"]
+        self.check_equal("contract written twice: first row (client, LoB)",
+                         (lob99["Client_name"], lob99["LoBName"]), ("LOB_99_FAKE", None))
+        self.check_equal("ids absent from the referentials: missing names",
+                         (lob99["Country"], lob99["Occupancy"], lob99["Entity"], lob99["BusinessUnit"]),
+                         (None, None, None, None))
+        self.check_equal("STEC_LOB with missing names", lob99["STEC_LOB"], f"NA#NA#NA#{network}")
+        self.check_equal("first layer of the contract", lob99["LayerOriginalId"], "FIRST_LAYER_FAKE")
+
+    def test_split_warning(self):
+        """[IMP-004] A site that R splits with no coefficient is reported, whatever the entity
+
+        Purpose: R gives the coefficient -1 to a LoB outside its list (or a contract without LoB) and splits the
+            values of the site with it, silently: one coverage becomes negative, another one too high. Reproduced
+            during the migration (R tool KNOWN_ISSUES IMP-24), it must at least be seen.
+        Source: tc.exposure.sites.add_site_attributes on the o-files of the R tests and on the FAKE, edge and site
+            rows of IMP-003 (SITE_ROWS: one site given as Value under LoB 99, one given as BcValue and IValue under
+            a contract without LoB; the other sites have a LoB of the list).
+        Expected: no issue on the o-files of the R tests; on the site rows, exactly one warning CHK-SITE-SPLIT,
+            naming 2 sites, their total value (1,600 = 1,000 + 500 + 100) and the LoBs 99 and none.
+        """
+        self.check_equal("o-files of the R tests: issues",
+                         [issue.describe() for issue in tool_sites(OFILES, "TE")[1].issues], [])
+        log = tool_sites(self.sites_folder(), "TE")[1]
+        self.check_equal("site rows: codes of the issues", [issue.code for issue in log.issues], ["CHK-SITE-SPLIT"])
+        message = log.issues[0].message
+        for part in ("2 sites", "total 1,600", "LoB (99, none)"):
+            self.check_true(f"warning names {part}", part in message, message)
+
     def test_peril_ids_as_r(self):
         """[IMP-002] The Clymene peril ids of a run are those of R, for every peril code
 
@@ -296,6 +447,66 @@ class ImportBenchmarkTest(TraceableTestCase):
                     r_seconds = float(next(csv.DictReader(handle))["seconds"])
                 self.check_true(f"{code}: Python seconds (whole process) below R seconds (its lines only)",
                                 python_seconds < r_seconds, f"Python {python_seconds:.1f} s, R {r_seconds:.1f} s")
+                if python_peak is not None:
+                    self.check_true(f"{code}: Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
+                                    f"Python {python_peak / 1e9:.2f} GB, R {r_peak / 1e9:.2f} GB")
+
+    def test_real_sites_parity_and_speed(self):
+        """[BEN-002] On the real o-files of an entity, the sites get the attributes and values of R, faster
+
+        Purpose: the attributes and the split are computed on every site of the entity (millions): they must stay
+            exact on real data, be faster than R, with no more memory. Nothing in the tool or in this test is
+            specific to one entity.
+        Source: the real Clymene o-files of paths.BENCHMARK_OFILES (as BEN-001; TC_BENCHMARK_OFILES gives another
+            entity); R 3.5.2 running icd/1 - load_exposure_data_1.R lines 86-185 then 191-257 (dump_r_sites.R,
+            doubles written with 17 digits); the tool's read_portfolio then add_site_attributes
+            (validation/parity/run_tool_sites.py); each side in its own process. Terrorism and Conflagration.
+        Expected: SITE with the columns of R, every value equal to R (numbers to the bit) except values where fread
+            is one bit away from the nearest double (fewer than 1 in 100,000); the issues of the tool printed (a
+            CHK-SITE-SPLIT warning is allowed: it reports the data); Python add_site_attributes faster than R's
+            lines 191-257; Python peak memory (whole process) not above R's (process running only its lines).
+        """
+        if not BENCHMARK_OFILES.is_dir():
+            self.skipTest(f"real o-files not found: {BENCHMARK_OFILES} (set TC_BENCHMARK_OFILES)")
+        if rscript() is None:
+            self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for code in ("TE", "CF"):
+                r_out, py_out = root / f"r_{code}", root / f"py_{code}"
+                environment = r_environment()
+                environment["TC_DECIMAL17"] = "1"
+                process = subprocess.run([str(rscript()), str(PARITY_DIR / "dump_r_sites.R"), str(R_TOOL_DIR),
+                                          str(r_out), str(BENCHMARK_OFILES), code, code],
+                                         capture_output=True, text=True, env=environment)
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                _, python_peak, process = measured(
+                    [sys.executable, PARITY_DIR / "run_tool_sites.py", BENCHMARK_OFILES, code, py_out])
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                lines = [line for line in process.stdout.splitlines() if line and not line.startswith("__")]
+                python_seconds = float(next(line for line in lines if line.startswith("seconds")).split()[1])
+                issues = [line for line in lines if not line.startswith("seconds")]
+                self.check_true(f"{code}: issues of the tool (only CHK-SITE-SPLIT allowed)",
+                                all("[CHK-SITE-SPLIT]" in line for line in issues), "\n".join(issues) or "none")
+                tool = as_r_values(pl.read_parquet(py_out / "SITE.parquet"))
+                r_frame = pl.read_csv(r_out / "SITE.csv", infer_schema=False, missing_utf8_is_empty_string=True)
+                self.check_equal(f"{code}: SITE columns", tool.columns, r_frame.columns)
+                self.check_equal(f"{code}: SITE rows", tool.height, r_frame.height)
+                total, differences, one_bit = frame_differences(tool, r_frame)
+                self.check_equal(f"{code}: SITE values different from R", differences, [])
+                self.check_true(f"{BENCHMARK_OFILES.parent.name} {code}: values compared", total > 0, f"{total:,}")
+                self.check_true(f"{code}: values one bit away in R (fread), fewer than 1 in 100,000",
+                                one_bit * 100_000 < total, f"{one_bit:,} of {total:,}")
+
+                timing_env = r_environment()
+                timing_env["TC_TIMING_ONLY"] = "1"
+                _, r_peak, process = measured([rscript(), PARITY_DIR / "dump_r_sites.R", R_TOOL_DIR,
+                                               root / f"r_timing_{code}", BENCHMARK_OFILES, code, code], env=timing_env)
+                self.assertEqual(process.returncode, 0, process.stderr[-2000:])
+                with open(root / f"r_timing_{code}" / "timing.csv", newline="", encoding="utf-8") as handle:
+                    r_seconds = float(next(csv.DictReader(handle))["seconds"])
+                self.check_true(f"{code}: Python seconds below R seconds (attributes and split only)",
+                                python_seconds < r_seconds, f"Python {python_seconds:.2f} s, R {r_seconds:.2f} s")
                 if python_peak is not None:
                     self.check_true(f"{code}: Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
                                     f"Python {python_peak / 1e9:.2f} GB, R {r_peak / 1e9:.2f} GB")

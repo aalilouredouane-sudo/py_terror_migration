@@ -166,13 +166,15 @@ SECTIONS = {
         (85, 186, "the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the "
                   "contracts, the exclusions", migrated(2),
          "tc/exposure/portfolio.py (read_portfolio), tc/inputs/ofiles.py (read_ofile: reading and types, phase 1)",
-         "polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4.6 "
-         "times faster, 1 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import"),
+         "polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4 "
+         "times faster, 0.9 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import"),
         (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
         (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
-                   "default STEC_LOB / SEGMENT / MULTISITE", planned(2), "tc/exposure/sites.py",
-         "TODO-DOC: the coverage split (Alpha, Beta) is hard coded per LobTypeId although the LOB sheet of the "
-         "referential has alpha / beta columns"),
+                   "default STEC_LOB / SEGMENT / MULTISITE", migrated(2), "tc/exposure/sites.py (add_site_attributes)",
+         "IMP-003; CHE: same 57 million values as R, 13 times faster (BEN-002). The split (Alpha, Beta) stays hard "
+         "coded per LobTypeId as R (same values as the alpha / beta of the LOB sheet, read from there after the "
+         "migration); a LoB without coefficient is split with -1 as R, reported by CHK-SITE-SPLIT (IMP-004, R tool "
+         "KNOWN_ISSUES IMP-24)"),
         (261, 277, "NIV: financial conditions when there is no Notus cube", planned(2), "tc/exposure/financial.py", ""),
         (278, 285, "Notus cube (AXA XL) read and summed per site (B, C, I values, TIV, NIV)", replaced(1),
          "tc/inputs/ofiles.py (read_notus_cube)",

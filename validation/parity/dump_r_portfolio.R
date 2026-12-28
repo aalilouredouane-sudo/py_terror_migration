@@ -1,5 +1,5 @@
-# The portfolio of an import as the R tool builds it, for the parity of tc/exposure/portfolio.py (EXP-001,
-# EXP-002) and the benchmark of the import reading (EXP-003).
+# The portfolio of an import as the R tool builds it, for the parity of tc/exposure/portfolio.py (IMP-001,
+# IMP-002) and the benchmark of the import reading (BEN-001).
 #
 # Usage (R 3.5.2, R_LIBS with the packages of the R tool):
 #   Rscript dump_r_portfolio.R <R tool folder> <output folder> <o-file folder> <peril_type TE|CF> [<peril iso2>]

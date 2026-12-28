@@ -56,7 +56,7 @@ class Portfolio:
 
 def r_in(column, values):
     """R `column %in% values` (values: a Series): never missing, a missing value matches a missing value."""
-    return pl.col(column).is_in(values.unique(), nulls_equal=True)
+    return pl.col(column).is_in(values.unique().to_list(), nulls_equal=True)
 
 
 def read_portfolio(layouts, peril_ids, log):

@@ -127,8 +127,9 @@ PHASES = [
      "industrial sites, Parquet exposure. Chaining: a real import run writes the run_info.json an ELT run accepts "
      "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).",
      "python": ["tc/inputs/perils.py (run_peril_ids)", "tc/exposure/portfolio.py", "validation/parity/dump_r_portfolio.R",
-                "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py"],
-     "tests": _ids("IMP", [1, 2]) + _ids("BEN", [1]),
+                "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py",
+                "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4]) + _ids("BEN", [1, 2]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -136,6 +137,9 @@ PHASES = [
          ("icd/1 - load_exposure_data_1.R lines 86-185 (the 11 o-files read with fread and filtered on the peril, "
           "the layers, the contracts, the exclusions, the sites)",
           "tc/exposure/portfolio.py read_portfolio", "IMP-001, BEN-001"),
+         ("icd/1 - load_exposure_data_1.R lines 191-257 (site attributes from the referentials and the contracts, "
+          "split of Value / BcValue into B, C, I values, STEC_LOB, SEGMENT, MULTISITE, LayerOriginalId)",
+          "tc/exposure/sites.py add_site_attributes", "IMP-003, IMP-004, BEN-002"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
