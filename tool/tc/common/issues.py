@@ -14,7 +14,7 @@ WARNING = "WARNING"
 class Issue:
     """One problem found in the inputs or during the run."""
     severity: str          # ERROR (stops the run before the calculation) or WARNING (information, run continues)
-    code: str              # stable check identifier, e.g. "CHK-ELT-COLUMNS"
+    code: str              # stable check identifier, e.g. "CHK-OFILE-COLUMNS" (all listed in checks.md)
     message: str           # what is wrong
     file: str = ""         # file concerned (name only)
     location: str = ""     # row / column / LoB / parameter concerned

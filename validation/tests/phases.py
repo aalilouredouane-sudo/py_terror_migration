@@ -72,11 +72,11 @@ PHASES = [
                    "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
                    "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R",
                    "tc/inputs/supplementation.py", "validation/parity/dump_r_supplementation.R",
-                   "tc/run/run_info.py", "tc/inputs/chaining.py"],
+                   "tc/run/run_info.py", "tc/inputs/chaining.py", "checks.md (catalogue of the checks)"],
         "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
                   + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]) + _ids("OFL", [1, 2, 3, 4, 5])
                   + _ids("NOT", [1, 2]) + _ids("SUP", [1, 2, 3, 4, 5])
-                  + _ids("CHN", [1, 2, 3, 4]),
+                  + _ids("CHN", [1, 2, 3, 4]) + _ids("DOC", [1]),
         "r_evidence": [
             ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
              "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
