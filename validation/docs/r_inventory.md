@@ -21,8 +21,9 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Dropped (decision) | 1043 | 3 |
 | Migrated (phase 1) | 100 | 1 |
 | Migrated (phase 2) | 669 | 10 |
+| Migrated (phase 3) | 48 | 4 |
 | Not migrated (debug) | 9 | 1 |
-| Planned (phase 3) | 133 | 9 |
+| Planned (phase 3) | 85 | 5 |
 | Planned (phase 4) | 538 | 7 |
 | Planned (phase 5) | 513 | 8 |
 | Planned (phase 6) | 278 | 7 |
@@ -273,11 +274,11 @@ Code outside the functions, by line range.
 | `start/0 - functions_load_gross_clymene_exposure.R` | `perils_enfants` | 74-96 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_enfants` | 98-101 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `nomenclature_peril` | 103-145 | yes | Migrated (phase 1) | tc/inputs/perils.py (PERILS) | an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002) |
-| `start/0 - functions_vulnerability.R` | `earth.dist` | 12-25 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | great-circle distance |
-| `start/0 - functions_vulnerability.R` | `dist.approx` | 32-41 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | flat approximation |
+| `start/0 - functions_vulnerability.R` | `earth.dist` | 12-25 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (earth_dist) | great-circle distance; VUL-001 |
+| `start/0 - functions_vulnerability.R` | `dist.approx` | 32-41 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (dist_approx) | flat approximation; VUL-001 |
 | `start/0 - functions_vulnerability.R` | `destruction_radius` | 45-61 | no | Dropped (dead code) | - | old step damage table |
-| `start/0 - functions_vulnerability.R` | `longAtDistance` | 70-84 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py |  |
-| `start/0 - functions_vulnerability.R` | `latAtDistance` | 93-107 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py |  |
+| `start/0 - functions_vulnerability.R` | `longAtDistance` | 70-84 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (long_at_distance) | VUL-001 |
+| `start/0 - functions_vulnerability.R` | `latAtDistance` | 93-107 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (lat_at_distance) | VUL-001 |
 | `start/0 - functions_vulnerability.R` | `DRArnaud` | 109-116 | no | Dropped (dead code) | - | old damage law |
 | `start/0 - functions_vulnerability.R` | `distanceReduite` | 122-125 | yes | Planned (phase 3) | tc/vulnerability/blast.py | scaled distance |
 | `start/0 - functions_vulnerability.R` | `surpressionFromDistanceReduite` | 129-141 | yes | Planned (phase 3) | tc/vulnerability/blast.py | overpressure |

@@ -169,7 +169,14 @@ PHASES = [
           "python main.py <inputs> <outputs> import [mapping=yes] (tc.run.orchestration.run)", "IMP-016"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
-     "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
+     "curves, TNT charges.",
+     "python": ["tc/vulnerability/geodesy.py", "validation/parity/dump_r_vulnerability.R"],
+     "tests": _ids("VUL", [1]),
+     "r_evidence": [
+         ("start/0 - functions_vulnerability.R lines 12-41 (earth.dist, dist.approx) and 70-107 (longAtDistance, "
+          "latAtDistance)",
+          "tc/vulnerability/geodesy.py earth_dist / dist_approx / long_at_distance / lat_at_distance", "VUL-001"),
+     ]},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
      "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
      "run_info.json; CHN-004 run on a real ELT step instead of the test step.", "python": [], "tests": [], "r_evidence": []},

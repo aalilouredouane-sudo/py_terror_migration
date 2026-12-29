@@ -437,11 +437,11 @@ FUNCTIONS = {
         "an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002)"),
 
     # start/0 - functions_vulnerability.R: split by step
-    ("start/0 - functions_vulnerability.R", "earth.dist"): (planned(3), "tc/vulnerability/geodesy.py", "great-circle distance"),
-    ("start/0 - functions_vulnerability.R", "dist.approx"): (planned(3), "tc/vulnerability/geodesy.py", "flat approximation"),
+    ("start/0 - functions_vulnerability.R", "earth.dist"): (migrated(3), "tc/vulnerability/geodesy.py (earth_dist)", "great-circle distance; VUL-001"),
+    ("start/0 - functions_vulnerability.R", "dist.approx"): (migrated(3), "tc/vulnerability/geodesy.py (dist_approx)", "flat approximation; VUL-001"),
     ("start/0 - functions_vulnerability.R", "destruction_radius"): (DEAD, "-", "old step damage table"),
-    ("start/0 - functions_vulnerability.R", "longAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
-    ("start/0 - functions_vulnerability.R", "latAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
+    ("start/0 - functions_vulnerability.R", "longAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (long_at_distance)", "VUL-001"),
+    ("start/0 - functions_vulnerability.R", "latAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (lat_at_distance)", "VUL-001"),
     ("start/0 - functions_vulnerability.R", "DRArnaud"): (DEAD, "-", "old damage law"),
     ("start/0 - functions_vulnerability.R", "distanceReduite"): (planned(3), "tc/vulnerability/blast.py", "scaled distance"),
     ("start/0 - functions_vulnerability.R", "surpressionFromDistanceReduite"): (
