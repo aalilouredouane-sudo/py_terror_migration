@@ -129,8 +129,10 @@ PHASES = [
      "python": ["tc/inputs/perils.py (run_peril_ids)", "tc/exposure/portfolio.py", "validation/parity/dump_r_portfolio.R",
                 "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py",
                 "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py",
-                "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py"],
-     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7]) + _ids("BEN", [1, 2, 3]),
+                "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py",
+                "tc/exposure/mapping.py", "tc/exposure/run.py", "validation/parity/dump_r_import.R",
+                "validation/parity/run_tool_import.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) + _ids("BEN", [1, 2, 3, 4]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -144,6 +146,13 @@ PHASES = [
          ("icd/1 - load_exposure_data_1.R lines 266-294 (NIV from the financial conditions or the Notus cube, "
           "RESOLUTION), start/0 - functions_vulnerability.R get_NIV_loss / get_NL1 / get_NL2 / get_net_loss_by_SITE",
           "tc/exposure/niv.py add_niv", "IMP-005, IMP-006, IMP-007, BEN-003"),
+         ("icd/1 - load_exposure_data_1.R lines 301-317 (site mapping files cut every site_file_split sites), "
+          "icd/1 - load_mapped_data.R lines 2-82 (files read back and checked complete, merged on the sites, LoB, "
+          "structure and geocoding of the sites)",
+          "tc/exposure/mapping.py write_mapping_files / read_mapping_files / apply_mapping",
+          "IMP-008, IMP-009, IMP-010, BEN-004"),
+         ("run_import.R (mapping_mode default, custom pass 1 / pass 2; RData Model_inputs_ready)",
+          "tc/exposure/run.py run_import (import, import mapping=yes; exposure/ in Parquet)", "IMP-011, BEN-004"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},

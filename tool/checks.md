@@ -16,6 +16,7 @@ wrong; this page says what the check is for.
 | [parameters.xlsx](#parametersxlsx) | every run (the sheets of the run type) |
 | [O-files](#o-files) and [Notus cube](#notus-cube) | import |
 | [Financial conditions (NIV)](#financial-conditions-niv) | import without Notus cube |
+| [Mapping of the sites](#mapping-of-the-sites) | import (second pass of the custom mapping for the mapping files) |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
@@ -90,6 +91,27 @@ the run: they tell you which of your conditions the NIV does not apply as Clymen
 | CHK-NIV-LAYERS | warning | Contracts with several layers: only the first layer of each contract (order of the o-file) is used. | Nothing for now; fixed after the migration. |
 | CHK-NIV-TWICE | warning | A site, a site constraint, a layer or a layer constraint written more than once: its loss is counted once per row. | Check the extract; the ids should be unique. |
 | CHK-NIV-RANGE | warning | Sites with a NIV above their TIV, or negative. | Usually explained by the warnings above (percentage deductibles, facultatives). |
+
+## Mapping of the sites
+
+After the NIV, each site gets its SEGMENT, STEC_LOB and MULTISITE (default values, or the mapping files edited between
+the two passes of the custom mapping), its structure and its geocoding. The R tool took the edited files as they were;
+what it did without a word is kept and reported.
+
+| Code | Level | What is wrong | What to do |
+|---|---|---|---|
+| CHK-MAPPING-FIRST-PASS | error | `import mapping=yes`: no first pass of the custom mapping of the same entity, peril and currency in the output folder. | Run `import` first (custom mapping), edit its `custom_mapping` files, then run `import mapping=yes` with the same output folder. |
+| CHK-SITEMAP-FILES | error | No mapping file in the `custom_mapping` folder of the first pass. | Run the first pass again. |
+| CHK-SITEMAP-READ | error | A mapping file cannot be read (encoding, separator). | Save it again as CSV from Excel. |
+| CHK-SITEMAP-COLUMNS | error | A mapping file has lost one of the columns Id, SEGMENT, STEC_LOB, MULTISITE. | Keep the header line written by the first pass. |
+| CHK-SITEMAP-ID | error | An Id that is not a number. | Do not edit the Id column. |
+| CHK-SITEMAP-EMPTY | error | SEGMENT, STEC_LOB or MULTISITE empty (or NA) on some rows: the message names the file and the rows. The R tool stopped with "Mapping uncomplete" without saying where. | Fill the column on every row. |
+| CHK-SITEMAP-MULTISITE | warning | MULTISITE neither TRUE nor FALSE (e.g. VRAI / FAUX written by a French Excel): as the R tool, these sites are not multisites. | Write TRUE or FALSE. |
+| CHK-SITEMAP-CLEANED | warning | SEGMENT with "_" or spaces (removed), STEC_LOB with spaces (replaced by "."), as the R tool. | Use the cleaned names in the Clymene STEC LoB mapping of the YELT. |
+| CHK-SITEMAP-MISSING | warning | Sites of the exposure missing from the mapping files: left out of the exposure, as the R tool. The message gives their NIV. | Put back the deleted rows. |
+| CHK-SITEMAP-TWICE | warning | A site written more than once in the mapping files: each row is a copy of the site, its exposure counted again, as the R tool. | Keep one row per site. |
+| CHK-SITEMAP-UNKNOWN | warning | Rows of the mapping files whose Id is not in the exposure: ignored. | Use the files of the first pass of this import. |
+| CHK-GEOCODE-LEVEL | warning | Sites whose geocoding level is not in the sheet GEOCODE_RESOLUTION of the referentials (no level 13 or 15), or missing: left out of the exposure, as the R tool. The message gives their TIV and NIV. | Check GeocodeLevelTypeId in Clymene. |
 
 ## Area files
 

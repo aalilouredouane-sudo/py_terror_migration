@@ -38,7 +38,7 @@ class ChecksDocTest(TraceableTestCase):
             no longer has would mislead it.
         Source: every log.error / log.warning call of tool/tc whose first argument is a CHK- code (read with
             the Python parser); the tables of tool/checks.md.
-        Expected: the same (code, level) pairs on both sides (92 codes, a code that is both an error and a
+        Expected: the same (code, level) pairs on both sides (104 codes, a code that is both an error and a
             warning on two rows); no row given twice.
         """
         documented = documented_checks()
@@ -46,7 +46,7 @@ class ChecksDocTest(TraceableTestCase):
         self.check_equal("rows given twice", sorted({row for row in documented if documented.count(row) > 1}), [])
         self.check_equal("in the tool, not in checks.md", sorted(in_tool - set(documented)), [])
         self.check_equal("in checks.md, not in the tool", sorted(set(documented) - in_tool), [])
-        self.check_equal("number of codes", len({code for code, _ in in_tool}), 92)
+        self.check_equal("number of codes", len({code for code, _ in in_tool}), 104)
 
 
 if __name__ == "__main__":

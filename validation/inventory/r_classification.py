@@ -186,13 +186,16 @@ SECTIONS = {
          "IMP-006; the inner join is kept (a site missing from the cube is left out) and reported by CHK-NOTUS-SITES"),
         (295, 297, "pre-mapping exposure summary", planned(2), "tc/exposure/summary.py", ""),
         (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
-         planned(2), "tc/exposure/mapping.py", "pass 1 also saves the exposure (Parquet) for import mapping=yes"),
+         migrated(2), "tc/exposure/mapping.py (write_mapping_files), tc/exposure/run.py",
+         "IMP-008, IMP-010; custom mapping only (the default mapping is applied without files); the first pass also "
+         "saves the exposure (Parquet) for import mapping=yes; no empty last file (IMP-01)"),
     ],
     "icd/1 - load_mapped_data.R": [
         (1, 88, "mapping files read back, checked complete, merged on the sites; structure and geocoding mapped; "
-                "exposure saved (RData)", planned(2), "tc/exposure/mapping.py, tc/exposure/store.py",
-         "inner join on the mapping files (sites missing from them are dropped: IMP-03 / IMP-04 become checks); "
-         "RData replaced by Parquet"),
+                "exposure saved (RData)", migrated(2), "tc/exposure/mapping.py (read_mapping_files, apply_mapping), "
+                "tc/exposure/run.py (write_exposure)",
+         "IMP-008 to IMP-011, BEN-004; the inner joins are kept and reported (CHK-SITEMAP-MISSING / -TWICE, "
+         "CHK-GEOCODE-LEVEL), an empty value names its file and row (CHK-SITEMAP-EMPTY); RData replaced by Parquet"),
     ],
     "elt/2 - advance_inputs.R": [
         (1, 35, "TNT charges simulated (resolution) and impact distance per peril", planned(3),

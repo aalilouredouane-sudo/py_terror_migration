@@ -1,0 +1,137 @@
+"""Step of the import run: python main.py <inputs> <outputs> import [mapping=yes].
+
+R equivalent: run_import.R of the R tool without interface (icd/1 - load_exposure_data_1.R then
+icd/1 - load_mapped_data.R), whose RData <entity>_<peril>_Model_inputs_ready.RData becomes the folder exposure/ of the
+run (one Parquet file per table used after the import).
+
+    default mapping       o-files -> portfolio of the peril (portfolio.py) -> attributes and B / C / I values of the
+                          sites (sites.py) -> TIV and NIV (niv.py) -> default mapping, structure, geocoding
+                          (mapping.py) -> exposure/
+    custom mapping,       the same until the NIV -> exposure/ (not mapped yet) and custom_mapping/ (the files to
+    first pass            edit); run_info.json says that the run waits for the second pass
+    custom mapping,       the last first pass of the same output folder, entity, peril and currency: its exposure/
+    second pass           and its edited custom_mapping/ -> mapping, structure, geocoding -> exposure/ of this run
+    (import mapping=yes)
+
+The ELT reads the exposure/ of a completed import run that does not wait for the mapping (tc/inputs/chaining.py).
+"""
+
+from pathlib import Path
+
+import polars as pl
+
+from tc.common.layout import CUSTOM_MAPPING_DIR, EXPOSURE_DIR
+from tc.common.logs import get_logger
+from tc.exposure.mapping import apply_mapping, default_mapping, read_mapping_files, write_mapping_files
+from tc.exposure.niv import add_niv
+from tc.exposure.portfolio import Portfolio, read_portfolio
+from tc.exposure.sites import add_site_attributes
+from tc.inputs.chaining import read_run_info
+from tc.inputs.parameters import GENERAL_SHEET, IMPORT_SHEET
+from tc.inputs.perils import run_peril_ids
+from tc.run.run_info import COMPLETED, IDENTITY_KEYS
+
+logger = get_logger("exposure")
+
+# Tables written to exposure/, in the order of R: every table used after the import (LAYER_COVERED_PERIL only
+# selects the layers of the peril during the import, and is not written)
+EXPOSURE_TABLES = ("LAYER", "LAYER_FAC", "LAYER_CONSTRAINT", "LAYER_SITE_CONSTRAINT", "CONTRACT", "SITE",
+                   "SITE_CONSTRAINT", "SITE_FAC", "CONTRACT_SITE_CONSTRAINT")
+EXIT_DONE, EXIT_INPUT_ERRORS = 0, 1
+
+
+def write_exposure(portfolio, folder):
+    """One Parquet file per table of EXPOSURE_TABLES in folder."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for table in EXPOSURE_TABLES:
+        portfolio[table].write_parquet(folder / f"{table}.parquet")
+
+
+def read_exposure(folder):
+    """The portfolio written by write_exposure."""
+    return Portfolio({table: pl.read_parquet(Path(folder) / f"{table}.parquet") for table in EXPOSURE_TABLES})
+
+
+def gross_exposure(settings, log):
+    """The portfolio of the run until the NIV (before the mapping); None when the o-files have errors."""
+    layouts = settings.files.get("ofile_layouts")
+    code = settings.get(IMPORT_SHEET, "clymene_peril_code")
+    portfolio = read_portfolio(layouts, run_peril_ids(code), log)
+    if portfolio is None or log.has_errors:
+        return None
+    add_site_attributes(portfolio, settings.referentials, log)
+    logger.info("Computing the TIV and the NIV of the sites" + (" (Notus cube)" if settings.files.get("notus") is not None
+                                                                else " (financial conditions of the o-files)"))
+    return add_niv(portfolio, log, settings.files.get("notus"))
+
+
+def first_pass_run(settings, run_dir, log):
+    """The folder of the first pass of the custom mapping for import mapping=yes: the last import run of the same
+    output folder that completed, waits for the mapping, and has the same entity, peril and currency. None and an
+    error when there is none."""
+    identity = {key: settings.get(GENERAL_SHEET, key) for key in IDENTITY_KEYS}
+    found = []
+    for folder in Path(run_dir).parent.glob("import_*"):
+        if folder == Path(run_dir) or not folder.is_dir():
+            continue
+        try:
+            info = read_run_info(folder)
+        except (OSError, ValueError):
+            continue
+        if (info.get("run_type") == "import" and info.get("status") == COMPLETED
+                and (info.get("outputs") or {}).get("waiting_for_mapping") and info.get("identity") == identity):
+            found.append((info.get("finished") or "", folder))
+    if not found:
+        log.error("CHK-MAPPING-FIRST-PASS", f"no first pass of the custom mapping in {Path(run_dir).parent} for "
+                  f"{identity['entity']} {identity['peril']} ({identity['currency']})", "command line",
+                  hint="run import first (custom mapping), edit the files of its custom_mapping folder, then run "
+                       "import mapping=yes with the same output folder")
+        return None
+    return max(found)[1]
+
+
+def run_import(settings, run_dir, log, mapping_done=False):
+    """Step of the import run (tc/run/orchestration.py STEPS): exit code 0, or 1 when an input has errors."""
+    run_dir = Path(run_dir)
+    custom = settings.get(IMPORT_SHEET, "mapping_mode") == "custom"
+    terrorism = settings.peril == "Terrorism"
+
+    if mapping_done:
+        first = first_pass_run(settings, run_dir, log)
+        if first is None:
+            return EXIT_INPUT_ERRORS
+        logger.info(f"Second pass of the custom mapping: exposure and edited files of {first}")
+        mapping = read_mapping_files(first / CUSTOM_MAPPING_DIR, log)
+        if mapping is None:
+            return EXIT_INPUT_ERRORS
+        portfolio = read_exposure(first / EXPOSURE_DIR)
+        settings.outputs["first_pass_run"] = first.name
+    else:
+        portfolio = gross_exposure(settings, log)
+        if portfolio is None:
+            return EXIT_INPUT_ERRORS
+        if custom:
+            write_exposure(portfolio, run_dir / EXPOSURE_DIR)
+            files = write_mapping_files(portfolio["SITE"], run_dir / CUSTOM_MAPPING_DIR,
+                                        settings.get(IMPORT_SHEET, "sites_per_mapping_file"))
+            settings.outputs["waiting_for_mapping"] = True
+            logger.info(f"Custom mapping, first pass done: {len(files)} mapping file(s) written in "
+                        f"{run_dir / CUSTOM_MAPPING_DIR}\n"
+                        "Next:\n"
+                        "  1. edit SEGMENT, STEC_LOB and MULTISITE (TRUE / FALSE) in these files, in place; keep one "
+                        "row per site and the other columns as they are;\n"
+                        "  2. run the second pass with the same inputs and outputs:\n"
+                        f"     python main.py {settings.inputs_dir} {run_dir.parent} import mapping=yes")
+            return EXIT_DONE
+        mapping = default_mapping(portfolio["SITE"])
+
+    apply_mapping(portfolio, mapping, settings.referentials, terrorism, log)
+    write_exposure(portfolio, run_dir / EXPOSURE_DIR)
+    sites = portfolio["SITE"]
+    settings.outputs["exposure"] = {"folder": EXPOSURE_DIR, "sites": sites.height,
+                                    "tiv": float(sites["TIV"].fill_null(0).sum()),
+                                    "niv": float(sites["NIV"].fill_null(0).sum())}
+    logger.info(f"Exposure written in {run_dir / EXPOSURE_DIR}: {sites.height:,} sites, TIV "
+                f"{settings.outputs['exposure']['tiv']:,.0f}, NIV {settings.outputs['exposure']['niv']:,.0f}")
+    return EXIT_DONE
