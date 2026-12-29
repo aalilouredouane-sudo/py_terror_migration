@@ -202,8 +202,9 @@ SECTIONS = {
          "CHK-GEOCODE-LEVEL), an empty value names its file and row (CHK-SITEMAP-EMPTY); RData replaced by Parquet"),
     ],
     "elt/2 - advance_inputs.R": [
-        (1, 35, "TNT charges simulated (resolution) and impact distance per peril", planned(3),
-         "tc/vulnerability/charges.py", "ELT-02"),
+        (1, 35, "TNT charges simulated (resolution) and impact distance per peril", migrated(3),
+         "tc/vulnerability/charges.py (vulnerability_constants)",
+         "VUL-003; Gas leak 5,000 m used by R (ELT-02 not a bug); nonZeroLoss_TNT_threshold never read"),
     ],
     "elt/2 - retreatement_elt_first.R": [
         (1, 69, "exposure loaded from the import (RData), referential, structure and geocoding mapping",
@@ -437,24 +438,28 @@ FUNCTIONS = {
         "an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002)"),
 
     # start/0 - functions_vulnerability.R: split by step
-    ("start/0 - functions_vulnerability.R", "earth.dist"): (planned(3), "tc/vulnerability/geodesy.py", "great-circle distance"),
-    ("start/0 - functions_vulnerability.R", "dist.approx"): (planned(3), "tc/vulnerability/geodesy.py", "flat approximation"),
+    ("start/0 - functions_vulnerability.R", "earth.dist"): (migrated(3), "tc/vulnerability/geodesy.py (earth_dist)", "great-circle distance; VUL-001"),
+    ("start/0 - functions_vulnerability.R", "dist.approx"): (migrated(3), "tc/vulnerability/geodesy.py (dist_approx)", "flat approximation; VUL-001"),
     ("start/0 - functions_vulnerability.R", "destruction_radius"): (DEAD, "-", "old step damage table"),
-    ("start/0 - functions_vulnerability.R", "longAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
-    ("start/0 - functions_vulnerability.R", "latAtDistance"): (planned(3), "tc/vulnerability/geodesy.py", ""),
+    ("start/0 - functions_vulnerability.R", "longAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (long_at_distance)", "VUL-001"),
+    ("start/0 - functions_vulnerability.R", "latAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (lat_at_distance)", "VUL-001"),
     ("start/0 - functions_vulnerability.R", "DRArnaud"): (DEAD, "-", "old damage law"),
-    ("start/0 - functions_vulnerability.R", "distanceReduite"): (planned(3), "tc/vulnerability/blast.py", "scaled distance"),
+    ("start/0 - functions_vulnerability.R", "distanceReduite"): (migrated(3), "tc/vulnerability/blast.py (reduced_distance)", "scaled distance; VUL-002"),
     ("start/0 - functions_vulnerability.R", "surpressionFromDistanceReduite"): (
-        planned(3), "tc/vulnerability/blast.py", "overpressure"),
+        migrated(3), "tc/vulnerability/blast.py (overpressure, overpressure_profile)",
+        "overpressure (Lannoy); jump at z = 3 kept (KNOWN_ISSUES ELT-07); VUL-002"),
     ("start/0 - functions_vulnerability.R", "gridSpatial"): (planned(4), "tc/elt/grid.py", "square grid of an area"),
     ("start/0 - functions_vulnerability.R", "rasterSpatial"): (DEAD, "-", ""),
     ("start/0 - functions_vulnerability.R", "hardened_structure_vulnerability"): (
-        planned(3), "tc/vulnerability/curves.py", "conflagration curves (TODO-DOC: post-migration review)"),
-    ("start/0 - functions_vulnerability.R", "office_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
-    ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
+        migrated(3), "tc/vulnerability/curves.py (hardened)",
+        "conflagration curves (TODO-DOC: post-migration review); VUL-004"),
+    ("start/0 - functions_vulnerability.R", "office_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (office)", "VUL-004"),
+    ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (domestic)", "VUL-004"),
     ("start/0 - functions_vulnerability.R", "get_batch"): (replaced(4), "tc/elt/parallel.py", "batches of grid points"),
     ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
-        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; terrorism curves by structure"),
+        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; its curves (lines 262, 284-318), radius, "
+        "search box and damage ratio lookup (lines 322-326, 352-384) migrated in phase 3: tc/vulnerability/curves.py, "
+        "geodesy.search_box, VUL-004"),
     ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
         planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
         "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),

@@ -169,7 +169,32 @@ PHASES = [
           "python main.py <inputs> <outputs> import [mapping=yes] (tc.run.orchestration.run)", "IMP-016"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
-     "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
+     "curves, TNT charges.",
+     "python": ["tc/vulnerability/geodesy.py", "tc/vulnerability/blast.py", "tc/vulnerability/charges.py",
+                "tc/vulnerability/curves.py", "tc/vulnerability/tables.py", "tc/inputs/run_inputs.py (elt: vulnerability)",
+                "validation/parity/dump_r_vulnerability.R"],
+     "tests": _ids("VUL", [1, 2, 3, 4, 5]),
+     "r_evidence": [
+         ("start/0 - functions_vulnerability.R lines 12-41 (earth.dist, dist.approx) and 70-107 (longAtDistance, "
+          "latAtDistance)",
+          "tc/vulnerability/geodesy.py earth_dist / dist_approx / long_at_distance / lat_at_distance", "VUL-001"),
+         ("start/0 - functions_vulnerability.R lines 122-141 (distanceReduite, surpressionFromDistanceReduite) and "
+          "284-285 (overpressure at every meter of the radius), elt/2 - vulnerability_property.R line 46 "
+          "(Epicenter_impact_dist)",
+          "tc/vulnerability/blast.py reduced_distance / overpressure / overpressure_profile", "VUL-002"),
+         ("elt/2 - advance_inputs.R (charges per peril and resolution, round(x, 1) of R 3.5.2, impact radius, "
+          "AXA_NIV_distance), run as run_elt.R line 146 with the settings of lines 87-133",
+          "tc/vulnerability/charges.py tnt_charges / vulnerability_constants / constants_of", "VUL-003"),
+         ("start/0 - functions_vulnerability.R lines 187-229 (domestic, office, hardened vulnerability) and "
+          "stochLossCalculation lines 262, 284-306 (Conflagration curves: DR_cap, cuts), 312-317 (Terrorism curves of "
+          "list_struct_TE.RData), 322 (radius), 323-326 (search box), 352-360 and 367-384 (damage ratio of the sites)",
+          "tc/vulnerability/curves.py conflagration_curves / terrorism_curves / search_radius / damage_ratios, "
+          "tc/vulnerability/geodesy.py search_box, DAMAGE_CURVES_TE of referentials.xlsx", "VUL-004"),
+         ("elt/2 - advance_inputs.R and the curves of stochLossCalculation (lines 262-322) for every charge of an "
+          "ELT run; www/Structure Lists/list_struct_TE.RData loaded by elt/2 - vulnerability_property.R line 20",
+          "tc/vulnerability/tables.py vulnerability_tables (built once per run, CHK-CURVES-TE), "
+          "tc/inputs/run_inputs.py (ELT run)", "VUL-005"),
+     ]},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
      "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
      "run_info.json; CHN-004 run on a real ELT step instead of the test step.", "python": [], "tests": [], "r_evidence": []},

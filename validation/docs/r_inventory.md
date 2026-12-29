@@ -21,8 +21,9 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Dropped (decision) | 1043 | 3 |
 | Migrated (phase 1) | 100 | 1 |
 | Migrated (phase 2) | 669 | 10 |
+| Migrated (phase 3) | 126 | 9 |
 | Not migrated (debug) | 9 | 1 |
-| Planned (phase 3) | 133 | 9 |
+| Planned (phase 3) | 7 | 0 |
 | Planned (phase 4) | 538 | 7 |
 | Planned (phase 5) | 513 | 8 |
 | Planned (phase 6) | 278 | 7 |
@@ -97,7 +98,7 @@ Code outside the functions, by line range.
 | `data_visualisation/4 - inputs_exposure_visualisation_retreatment.R` | 1-125 | exposure inputs of the maps | Replaced (phase 8) | tc/reporting/maps.py | reads the import outputs |
 | `data_visualisation/4 - inputs_weighted_map_visualisation_retreatment.R` | 1-29 | inputs of the weighted maps | Replaced (phase 8) | tc/reporting/maps.py |  |
 | `data_visualisation/4 - weighted_maps_visualisation.R` | 1-138 | map of the weight of each grid point | Replaced (phase 8) | tc/reporting/maps.py | VIS-01 |
-| `elt/2 - advance_inputs.R` | 1-35 | TNT charges simulated (resolution) and impact distance per peril | Planned (phase 3) | tc/vulnerability/charges.py | ELT-02 |
+| `elt/2 - advance_inputs.R` | 1-35 | TNT charges simulated (resolution) and impact distance per peril | Migrated (phase 3) | tc/vulnerability/charges.py (vulnerability_constants) | VUL-003; Gas leak 5,000 m used by R (ELT-02 not a bug); nonZeroLoss_TNT_threshold never read |
 | `elt/2 - retreatement_elt_first.R` | 1-69 | exposure loaded from the import (RData), referential, structure and geocoding mapping | Planned (phase 4) | tc/elt/inputs.py | Parquet read by columns (section 3.1 of the plan) |
 | `elt/2 - retreatement_elt_first.R` | 70-257 | areas of the AoC steps (old and new maps) | Dropped (decision) | - | AoC: post-migration topic, left out |
 | `elt/2 - retreatement_elt_first.R` | 258-293 | areas read (one CSV per area), copied to the outputs | Migrated (phase 1) | tc/inputs/areas.py, tc/run/run_info.py (inputs snapshot) | ARE-001 to ARE-005 |
@@ -273,21 +274,21 @@ Code outside the functions, by line range.
 | `start/0 - functions_load_gross_clymene_exposure.R` | `perils_enfants` | 74-96 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `ajout_perils_enfants` | 98-101 | yes | Migrated (phase 2) | tc/inputs/perils.py | IMP-002 |
 | `start/0 - functions_load_gross_clymene_exposure.R` | `nomenclature_peril` | 103-145 | yes | Migrated (phase 1) | tc/inputs/perils.py (PERILS) | an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002) |
-| `start/0 - functions_vulnerability.R` | `earth.dist` | 12-25 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | great-circle distance |
-| `start/0 - functions_vulnerability.R` | `dist.approx` | 32-41 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py | flat approximation |
+| `start/0 - functions_vulnerability.R` | `earth.dist` | 12-25 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (earth_dist) | great-circle distance; VUL-001 |
+| `start/0 - functions_vulnerability.R` | `dist.approx` | 32-41 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (dist_approx) | flat approximation; VUL-001 |
 | `start/0 - functions_vulnerability.R` | `destruction_radius` | 45-61 | no | Dropped (dead code) | - | old step damage table |
-| `start/0 - functions_vulnerability.R` | `longAtDistance` | 70-84 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py |  |
-| `start/0 - functions_vulnerability.R` | `latAtDistance` | 93-107 | yes | Planned (phase 3) | tc/vulnerability/geodesy.py |  |
+| `start/0 - functions_vulnerability.R` | `longAtDistance` | 70-84 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (long_at_distance) | VUL-001 |
+| `start/0 - functions_vulnerability.R` | `latAtDistance` | 93-107 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (lat_at_distance) | VUL-001 |
 | `start/0 - functions_vulnerability.R` | `DRArnaud` | 109-116 | no | Dropped (dead code) | - | old damage law |
-| `start/0 - functions_vulnerability.R` | `distanceReduite` | 122-125 | yes | Planned (phase 3) | tc/vulnerability/blast.py | scaled distance |
-| `start/0 - functions_vulnerability.R` | `surpressionFromDistanceReduite` | 129-141 | yes | Planned (phase 3) | tc/vulnerability/blast.py | overpressure |
+| `start/0 - functions_vulnerability.R` | `distanceReduite` | 122-125 | yes | Migrated (phase 3) | tc/vulnerability/blast.py (reduced_distance) | scaled distance; VUL-002 |
+| `start/0 - functions_vulnerability.R` | `surpressionFromDistanceReduite` | 129-141 | yes | Migrated (phase 3) | tc/vulnerability/blast.py (overpressure, overpressure_profile) | overpressure (Lannoy); jump at z = 3 kept (KNOWN_ISSUES ELT-07); VUL-002 |
 | `start/0 - functions_vulnerability.R` | `gridSpatial` | 149-166 | yes | Planned (phase 4) | tc/elt/grid.py | square grid of an area |
 | `start/0 - functions_vulnerability.R` | `rasterSpatial` | 168-182 | no | Dropped (dead code) | - |  |
-| `start/0 - functions_vulnerability.R` | `hardened_structure_vulnerability` | 187-197 | yes | Planned (phase 3) | tc/vulnerability/curves.py | conflagration curves (TODO-DOC: post-migration review) |
-| `start/0 - functions_vulnerability.R` | `office_vulnerability` | 201-213 | yes | Planned (phase 3) | tc/vulnerability/curves.py |  |
-| `start/0 - functions_vulnerability.R` | `domestic_vulnerability` | 217-229 | yes | Planned (phase 3) | tc/vulnerability/curves.py |  |
+| `start/0 - functions_vulnerability.R` | `hardened_structure_vulnerability` | 187-197 | yes | Migrated (phase 3) | tc/vulnerability/curves.py (hardened) | conflagration curves (TODO-DOC: post-migration review); VUL-004 |
+| `start/0 - functions_vulnerability.R` | `office_vulnerability` | 201-213 | yes | Migrated (phase 3) | tc/vulnerability/curves.py (office) | VUL-004 |
+| `start/0 - functions_vulnerability.R` | `domestic_vulnerability` | 217-229 | yes | Migrated (phase 3) | tc/vulnerability/curves.py (domestic) | VUL-004 |
 | `start/0 - functions_vulnerability.R` | `get_batch` | 233-250 | yes | Replaced (phase 4) | tc/elt/parallel.py | batches of grid points |
-| `start/0 - functions_vulnerability.R` | `stochLossCalculation` | 252-420 | yes | Planned (phase 4) | tc/elt/losses.py | losses per point x TNT x LoB; terrorism curves by structure |
+| `start/0 - functions_vulnerability.R` | `stochLossCalculation` | 252-420 | yes | Planned (phase 4) | tc/elt/losses.py | losses per point x TNT x LoB; its curves (lines 262, 284-318), radius, search box and damage ratio lookup (lines 322-326, 352-384) migrated in phase 3: tc/vulnerability/curves.py, geodesy.search_box, VUL-004 |
 | `start/0 - functions_vulnerability.R` | `restrict_exposure` | 422-569 | yes | Planned (phase 4) | tc/elt/exposure.py | keeps the financial tables of the sites of an area (ELT only); empties CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23) |
 | `start/0 - functions_vulnerability.R` | `assess_exposure` | 571-834 | yes | Migrated (phase 2) | tc/exposure/reports.py + tc/exposure/industrial.py | exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two. Summary: tc/exposure/reports.py (IMP-014, BEN-006); industrial sites, areas, default selection and their Excel report: tc/exposure/industrial.py, reports.py (IMP-012, IMP-013, IMP-015, BEN-005). The maps (cities, top 10 / 100 industrial sites) come with the maps of phase 8; the ELT (phase 4) calls the same summary on the exposure of each area (modelled_exposure_summary.xlsx) |
 | `start/0 - functions_vulnerability.R` | `exposure_reporting_city` | 836-913 | yes | Migrated (phase 2) | tc/exposure/reports.py (city_names, nearest_cities) | nearest city of world.cities (package maps, now the sheet WORLD_CITIES of referentials.xlsx) with scipy cKDTree instead of SearchTrees (IMP-014); the two leaflet maps come with the maps of phase 8 |

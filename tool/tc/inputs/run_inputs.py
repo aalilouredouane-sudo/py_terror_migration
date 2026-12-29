@@ -6,7 +6,9 @@ What each run type reads (filled through phase 1):
             (the rows are read in phase 2, in a stream with the filters of the import); the Notus cube when
             given, read and checked (per site B, C, I values, TIV and NIV)
     elt     the import run (tc/inputs/chaining.py: a completed import run of the same entity, peril and
-            currency); the area files of the ELT area folder (the allocation is not read by the ELT)
+            currency); the area files of the ELT area folder (the allocation is not read by the ELT); the
+            vulnerability of the run (tc/vulnerability/tables.py: charges, curves of each charge; Terrorism: the
+            damage curves of referentials.xlsx checked)
     yelt    the ELT run (chaining.py, as the import run for the ELT); YELT_areas_allocation.csv of the YELT
             area folder, or of the copy of the area folder of the ELT run when it is empty; every allocated
             area must have an ELT, no severity type beyond the largest TNT of its ELTs; Terrorism with the
@@ -28,6 +30,7 @@ from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, SUPPLEMENTATION_SHEET, YELT_SHEET
 from tc.inputs.supplementation import read_supplementation
+from tc.vulnerability.tables import vulnerability_tables
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
 IGNORED_TARGET = "-99"                 # Shortname of the targets left out of the weights (WEIGHT_TARGETS)
@@ -65,6 +68,7 @@ def load_run_inputs(settings, referentials, log):
         if folder is not None:
             data["areas"] = read_areas(folder, log, terrorism=terrorism, industrial=industrial,
                                        known_profiles=lists["profiles"], known_targets=lists["targets"])
+        data["vulnerability"] = vulnerability_tables(settings, referentials, log)
 
     elif settings.run_type == "yelt":
         elt_run = settings.get(YELT_SHEET, "elt_run")
