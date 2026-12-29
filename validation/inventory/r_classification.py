@@ -443,9 +443,10 @@ FUNCTIONS = {
     ("start/0 - functions_vulnerability.R", "longAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (long_at_distance)", "VUL-001"),
     ("start/0 - functions_vulnerability.R", "latAtDistance"): (migrated(3), "tc/vulnerability/geodesy.py (lat_at_distance)", "VUL-001"),
     ("start/0 - functions_vulnerability.R", "DRArnaud"): (DEAD, "-", "old damage law"),
-    ("start/0 - functions_vulnerability.R", "distanceReduite"): (planned(3), "tc/vulnerability/blast.py", "scaled distance"),
+    ("start/0 - functions_vulnerability.R", "distanceReduite"): (migrated(3), "tc/vulnerability/blast.py (reduced_distance)", "scaled distance; VUL-002"),
     ("start/0 - functions_vulnerability.R", "surpressionFromDistanceReduite"): (
-        planned(3), "tc/vulnerability/blast.py", "overpressure"),
+        migrated(3), "tc/vulnerability/blast.py (overpressure, overpressure_profile)",
+        "overpressure (Lannoy); jump at z = 3 kept (KNOWN_ISSUES ELT-07); VUL-002"),
     ("start/0 - functions_vulnerability.R", "gridSpatial"): (planned(4), "tc/elt/grid.py", "square grid of an area"),
     ("start/0 - functions_vulnerability.R", "rasterSpatial"): (DEAD, "-", ""),
     ("start/0 - functions_vulnerability.R", "hardened_structure_vulnerability"): (

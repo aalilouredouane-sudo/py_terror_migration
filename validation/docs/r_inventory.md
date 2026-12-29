@@ -21,9 +21,9 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Dropped (decision) | 1043 | 3 |
 | Migrated (phase 1) | 100 | 1 |
 | Migrated (phase 2) | 669 | 10 |
-| Migrated (phase 3) | 48 | 4 |
+| Migrated (phase 3) | 65 | 6 |
 | Not migrated (debug) | 9 | 1 |
-| Planned (phase 3) | 85 | 5 |
+| Planned (phase 3) | 68 | 3 |
 | Planned (phase 4) | 538 | 7 |
 | Planned (phase 5) | 513 | 8 |
 | Planned (phase 6) | 278 | 7 |
@@ -280,8 +280,8 @@ Code outside the functions, by line range.
 | `start/0 - functions_vulnerability.R` | `longAtDistance` | 70-84 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (long_at_distance) | VUL-001 |
 | `start/0 - functions_vulnerability.R` | `latAtDistance` | 93-107 | yes | Migrated (phase 3) | tc/vulnerability/geodesy.py (lat_at_distance) | VUL-001 |
 | `start/0 - functions_vulnerability.R` | `DRArnaud` | 109-116 | no | Dropped (dead code) | - | old damage law |
-| `start/0 - functions_vulnerability.R` | `distanceReduite` | 122-125 | yes | Planned (phase 3) | tc/vulnerability/blast.py | scaled distance |
-| `start/0 - functions_vulnerability.R` | `surpressionFromDistanceReduite` | 129-141 | yes | Planned (phase 3) | tc/vulnerability/blast.py | overpressure |
+| `start/0 - functions_vulnerability.R` | `distanceReduite` | 122-125 | yes | Migrated (phase 3) | tc/vulnerability/blast.py (reduced_distance) | scaled distance; VUL-002 |
+| `start/0 - functions_vulnerability.R` | `surpressionFromDistanceReduite` | 129-141 | yes | Migrated (phase 3) | tc/vulnerability/blast.py (overpressure, overpressure_profile) | overpressure (Lannoy); jump at z = 3 kept (KNOWN_ISSUES ELT-07); VUL-002 |
 | `start/0 - functions_vulnerability.R` | `gridSpatial` | 149-166 | yes | Planned (phase 4) | tc/elt/grid.py | square grid of an area |
 | `start/0 - functions_vulnerability.R` | `rasterSpatial` | 168-182 | no | Dropped (dead code) | - |  |
 | `start/0 - functions_vulnerability.R` | `hardened_structure_vulnerability` | 187-197 | yes | Planned (phase 3) | tc/vulnerability/curves.py | conflagration curves (TODO-DOC: post-migration review) |
