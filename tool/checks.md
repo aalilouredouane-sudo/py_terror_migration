@@ -19,6 +19,7 @@ wrong; this page says what the check is for.
 | [Mapping of the sites](#mapping-of-the-sites) | import (second pass of the custom mapping for the mapping files) |
 | [Industrial site failure](#industrial-site-failure) | import, Conflagration with the industrial site failure |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
+| [Terrorism damage curves](#terrorism-damage-curves) | ELT, Terrorism |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
 | [Clymene STEC LoB mapping](#clymene-stec-lob-mapping) | YELT |
@@ -142,6 +143,15 @@ lat, PROFILE, WEIGHT).
 | CHK-AREA-PROFILE | warning | A PROFILE is not in AREA_PROFILES: the point is treated as Neutral. | Use the profiles the message lists. |
 | CHK-AREA-CITY | error | Predefined weights: the area is not a city of CITIES, or its region has no weights in WEIGHTS. | Name the area file after its city, complete WEIGHTS, or choose the equiprobable weighting. |
 | CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0. | Give target tags or weights, or choose the equiprobable weighting. |
+
+## Terrorism damage curves
+
+The damage ratio of a site by charge, structure type and distance comes from the sheet DAMAGE_CURVES_TE of
+`referentials.xlsx` (the curves of the R tool). It holds the 11 charges above 0 of the resolution 12.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-CURVES-TE | error | A charge of the run has no curve, a structure type (RC, RM, UM, UB, TU, MS, Metal, Wood) has no curve for a charge, its DISTANCE_INDEX are not 1, 2, 3... without gap or repeat, or a DAMAGE_RATIO is missing or out of 0 to 1. | Put back the sheet DAMAGE_CURVES_TE of the `referentials.xlsx` delivered with the tool, or complete the curves the message names. |
 
 ## Area allocation
 
