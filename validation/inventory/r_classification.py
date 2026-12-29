@@ -202,8 +202,9 @@ SECTIONS = {
          "CHK-GEOCODE-LEVEL), an empty value names its file and row (CHK-SITEMAP-EMPTY); RData replaced by Parquet"),
     ],
     "elt/2 - advance_inputs.R": [
-        (1, 35, "TNT charges simulated (resolution) and impact distance per peril", planned(3),
-         "tc/vulnerability/charges.py", "ELT-02"),
+        (1, 35, "TNT charges simulated (resolution) and impact distance per peril", migrated(3),
+         "tc/vulnerability/charges.py (vulnerability_constants)",
+         "VUL-003; Gas leak 5,000 m used by R (ELT-02 not a bug); nonZeroLoss_TNT_threshold never read"),
     ],
     "elt/2 - retreatement_elt_first.R": [
         (1, 69, "exposure loaded from the import (RData), referential, structure and geocoding mapping",

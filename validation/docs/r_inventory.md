@@ -21,9 +21,9 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Dropped (decision) | 1043 | 3 |
 | Migrated (phase 1) | 100 | 1 |
 | Migrated (phase 2) | 669 | 10 |
-| Migrated (phase 3) | 65 | 6 |
+| Migrated (phase 3) | 96 | 6 |
 | Not migrated (debug) | 9 | 1 |
-| Planned (phase 3) | 68 | 3 |
+| Planned (phase 3) | 37 | 3 |
 | Planned (phase 4) | 538 | 7 |
 | Planned (phase 5) | 513 | 8 |
 | Planned (phase 6) | 278 | 7 |
@@ -98,7 +98,7 @@ Code outside the functions, by line range.
 | `data_visualisation/4 - inputs_exposure_visualisation_retreatment.R` | 1-125 | exposure inputs of the maps | Replaced (phase 8) | tc/reporting/maps.py | reads the import outputs |
 | `data_visualisation/4 - inputs_weighted_map_visualisation_retreatment.R` | 1-29 | inputs of the weighted maps | Replaced (phase 8) | tc/reporting/maps.py |  |
 | `data_visualisation/4 - weighted_maps_visualisation.R` | 1-138 | map of the weight of each grid point | Replaced (phase 8) | tc/reporting/maps.py | VIS-01 |
-| `elt/2 - advance_inputs.R` | 1-35 | TNT charges simulated (resolution) and impact distance per peril | Planned (phase 3) | tc/vulnerability/charges.py | ELT-02 |
+| `elt/2 - advance_inputs.R` | 1-35 | TNT charges simulated (resolution) and impact distance per peril | Migrated (phase 3) | tc/vulnerability/charges.py (vulnerability_constants) | VUL-003; Gas leak 5,000 m used by R (ELT-02 not a bug); nonZeroLoss_TNT_threshold never read |
 | `elt/2 - retreatement_elt_first.R` | 1-69 | exposure loaded from the import (RData), referential, structure and geocoding mapping | Planned (phase 4) | tc/elt/inputs.py | Parquet read by columns (section 3.1 of the plan) |
 | `elt/2 - retreatement_elt_first.R` | 70-257 | areas of the AoC steps (old and new maps) | Dropped (decision) | - | AoC: post-migration topic, left out |
 | `elt/2 - retreatement_elt_first.R` | 258-293 | areas read (one CSV per area), copied to the outputs | Migrated (phase 1) | tc/inputs/areas.py, tc/run/run_info.py (inputs snapshot) | ARE-001 to ARE-005 |

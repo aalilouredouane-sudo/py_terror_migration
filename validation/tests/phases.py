@@ -170,8 +170,9 @@ PHASES = [
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.",
-     "python": ["tc/vulnerability/geodesy.py", "tc/vulnerability/blast.py", "validation/parity/dump_r_vulnerability.R"],
-     "tests": _ids("VUL", [1, 2]),
+     "python": ["tc/vulnerability/geodesy.py", "tc/vulnerability/blast.py", "tc/vulnerability/charges.py",
+                "validation/parity/dump_r_vulnerability.R"],
+     "tests": _ids("VUL", [1, 2, 3]),
      "r_evidence": [
          ("start/0 - functions_vulnerability.R lines 12-41 (earth.dist, dist.approx) and 70-107 (longAtDistance, "
           "latAtDistance)",
@@ -180,6 +181,9 @@ PHASES = [
           "284-285 (overpressure at every meter of the radius), elt/2 - vulnerability_property.R line 46 "
           "(Epicenter_impact_dist)",
           "tc/vulnerability/blast.py reduced_distance / overpressure / overpressure_profile", "VUL-002"),
+         ("elt/2 - advance_inputs.R (charges per peril and resolution, round(x, 1) of R 3.5.2, impact radius, "
+          "AXA_NIV_distance), run as run_elt.R line 146 with the settings of lines 87-133",
+          "tc/vulnerability/charges.py tnt_charges / vulnerability_constants / constants_of", "VUL-003"),
      ]},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
      "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
