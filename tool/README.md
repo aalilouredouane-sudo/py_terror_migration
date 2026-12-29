@@ -31,5 +31,8 @@ python main.py <inputs> <outputs> decision-helper        severity law of each su
 | 2 | the run stopped on an unexpected error, see the end of `logs/run.log` |
 | 3 | the run type is not available yet in this version |
 
+Every check code of `logs/input_checks.csv` is explained in [checks.md](checks.md): what it means
+and what to do.
+
 Python 3.11 or later. The packages (`requirements.txt`) are installed at the first run when they
 are missing.

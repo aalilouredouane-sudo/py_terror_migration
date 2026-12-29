@@ -98,10 +98,11 @@ def parse_number(text, decimal):
     return float(cleaned)
 
 
-def read_csv_table(path):
-    """Read a CSV file as a table of stripped strings, with its detected format.
+def read_csv_rows(path):
+    """Read a CSV file as rows of stripped strings (first line included), with its detected format.
 
-    Returns (DataFrame of str, CsvFormat). Raises CsvFormatError if the format cannot
+    For files without a header line (e.g. YELT_areas_allocation.csv); the first line is not used
+    to detect the decimal mark. Empty lines are skipped. Raises CsvFormatError if the format cannot
     be detected, OSError if the file cannot be read.
     """
     with open(path, "rb") as handle:
@@ -111,6 +112,14 @@ def read_csv_table(path):
         raise CsvFormatError("the file needs a header line and at least one data line")
     separator, rows = detect_separator(lines)
     decimal = detect_decimal(rows, separator)
-    header = [cell.strip() for cell in rows[0]]
-    body = [[cell.strip() for cell in row] for row in rows[1:]]
-    return pd.DataFrame(body, columns=header, dtype=str), CsvFormat(separator, decimal)
+    return [[cell.strip() for cell in row] for row in rows], CsvFormat(separator, decimal)
+
+
+def read_csv_table(path):
+    """Read a CSV file as a table of stripped strings, with its detected format.
+
+    Returns (DataFrame of str, CsvFormat). Raises CsvFormatError if the format cannot
+    be detected, OSError if the file cannot be read.
+    """
+    rows, csv_format = read_csv_rows(path)
+    return pd.DataFrame(rows[1:], columns=rows[0], dtype=str), csv_format

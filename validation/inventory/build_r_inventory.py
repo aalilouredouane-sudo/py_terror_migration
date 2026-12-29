@@ -75,7 +75,7 @@ def problems(r_tool_dir=R_TOOL_DIR):
         if key not in top_level:
             found.append(f"classified function not found in the R tool: {key[1]} ({key[0]})")
             continue
-        if status.startswith("Planned") and not top_level[key].live:
+        if status.startswith(("Planned", "Migrated")) and not top_level[key].live:
             found.append(f"dead function classified {status}: {key[1]} ({key[0]})")
     return found
 

@@ -9,6 +9,7 @@ for the R elements the phase has migrated or replaced, the tests that prove them
 
 R statuses (see r_classification.py):
     Planned (phase N)       not migrated yet: belongs to phase N
+    Migrated (phase N)      migrated in phase N, same purpose and design
     Replaced (phase N)      same purpose, new design, done in or planned for phase N
     Dropped (dead code)     never run by the R tool
     Dropped (decision)      removed on purpose (AoC, weighting 2, spline...)
@@ -59,14 +60,77 @@ PHASES = [
              "REF-001..REF-004"),
         ],
     },
-    {"id": 1, "name": "Inputs and checks", "branch": "phase-1-inputs", "scope": "parameters.xlsx, input reading, "
-     "referentials, every R crash turned into a check.", "python": [], "tests": [], "r_evidence": []},
+    {
+        "id": 1,
+        "name": "Inputs and checks",
+        "branch": "phase-1-inputs",
+        "scope": "parameters.xlsx, input reading, referentials, every R crash turned into a check.",
+        "python": ["tc/inputs/parameters.py", "tc/inputs/settings.py", "tc/inputs/perils.py",
+                   "tc/run/orchestration.py (settings read before the step)", "tc/inputs/referentials.py",
+                   "referentials.xlsx", "validation/parity/build_referentials.py",
+                   "validation/parity/dump_r_referentials.R", "tc/inputs/areas.py", "tc/inputs/run_inputs.py",
+                   "tc/common/csv_format.py (read_csv_rows)", "validation/parity/dump_r_areas.R", "tc/inputs/hazard.py",
+                   "validation/parity/dump_r_hazard.R", "tc/inputs/catfile_mapping.py",
+                   "validation/parity/dump_r_mapping.R", "tc/inputs/ofiles.py", "validation/parity/dump_r_ofiles.R",
+                   "tc/inputs/supplementation.py", "validation/parity/dump_r_supplementation.R",
+                   "tc/run/run_info.py", "tc/inputs/chaining.py", "checks.md (catalogue of the checks)"],
+        "tests": _ids("PAR", [1, 2, 3]) + _ids("SET", [1, 2, 3]) + _ids("RFD", [1, 2]) + _ids("ARE", [1, 2, 3, 4, 5])
+                  + _ids("HAZ", [1, 2, 3, 4, 5]) + _ids("MAP", [1, 2, 3, 4]) + _ids("OFL", [1, 2, 3, 4, 5])
+                  + _ids("NOT", [1, 2]) + _ids("SUP", [1, 2, 3, 4, 5])
+                  + _ids("CHN", [1, 2, 3, 4]) + _ids("DOC", [1]),
+        "r_evidence": [
+            ("templates/parameters_*.csv, headless/common.R hl_read_params / hl_get / hl_check_choice / "
+             "hl_check_numbers", "tc/inputs/parameters.py (parameters.xlsx)", "PAR-001, PAR-002, PAR-003"),
+            ("run_*.R hl_check_dir / hl_check_file / hl_check_choice / hl_check_numbers, headless/common.R "
+             "hl_common_params (checks of the parameters before the run)", "tc/inputs/settings.py",
+             "SET-001, SET-002, SET-003"),
+            ("icd/1- functions_load_gross_clymene_exposure.R nomenclature_peril (codes and ids of the perils; "
+             "default TE / CF of icd/1 - load_exposure_data_1.R)", "tc/inputs/perils.py, tc/inputs/settings.py",
+             "SET-001, SET-002"),
+            ("www/ (CLYMENE_REFERENCE_TABLES.xlsx, WEIGHTS_DISTRIBUTION.xlsx, Referentiel_villes_osm.csv, "
+             "Structure Lists/list_struct_TE.RData), read_all_sheets, frequency correlation of "
+             "icd/1 - load_exposure_data_1.R lines 43-51", "referentials.xlsx, tc/inputs/referentials.py",
+             "RFD-001, RFD-002"),
+            ("elt/2 - retreatement_elt_first.R lines 258-293 (area files read), elt/2 - vulnerability_property.R "
+             "lines 955-1050 (map or box, single point and industrial square), yelt/3 - yelt_generation.R lines "
+             "1-58 (allocation, area_program, MatchPersoFunction) and 131-220 (weighted maps, CITIES), "
+             "yelt/3 - yelt_functions.R get_correlated_frequency (macro zone in the correlation)",
+             "tc/inputs/areas.py, tc/inputs/run_inputs.py", "ARE-001, ARE-002, ARE-003, ARE-004, ARE-005"),
+            ("yelt/3 -load_hazard_generators.R lines 70-106 (frequency and severity files, names from the file "
+             "name), start/0 - inialization_variable.R p_sev / q_sev / q_freq / r_freq (laws), yelt/3 - "
+             "yelt_functions.R get_YELT (freqs[[Macro_Zone]], sev[[Sev_type]], severity floor)",
+             "tc/inputs/hazard.py, tc/inputs/run_inputs.py", "HAZ-001, HAZ-002, HAZ-003, HAZ-004, HAZ-005"),
+            ("yelt/3 - report_downsizing.R lines 35-36 (mapping read) and 66-75 (supplemented LoBs), "
+             "yelt/3 - report_downsizing_functions.R from_clymene_to_lob_catfile and from_ManMade_to_pool_catfile",
+             "tc/inputs/catfile_mapping.py, tc/inputs/run_inputs.py", "MAP-001, MAP-002, MAP-003, MAP-004"),
+            ("icd/1 - load_exposure_data_1.R lines 59-72 (www/CLYMENE_OFILE_REFERENCE.xlsx: columns and types), "
+             "74-84 (o-files found by name), 91-180 (fread na.strings = \"NULL\", select)",
+             "tc/inputs/ofiles.py (OFILE_TABLES, find_ofiles, read_ofile), tc/inputs/run_inputs.py",
+             "OFL-001, OFL-002, OFL-003, OFL-004, OFL-005"),
+            ("icd/1 - load_exposure_data_1.R lines 278-287 (Notus cube aggregated per site, dplyr 1.0)",
+             "tc/inputs/ofiles.py (read_notus_cube), tc/inputs/run_inputs.py", "NOT-001, NOT-002, OFL-004"),
+            ("supplementation/3 - datatreatment.R (files read, LoBs ordered as the correlation matrix), "
+             "run_yelt.R hl_read_dist_choices (law file), supplementation/3 - random_loss_generator.R lines 84-89 "
+             "and random_loss_generatorF.R reduce_correlation_matrix (matrix with the property)",
+             "tc/inputs/supplementation.py, tc/inputs/run_inputs.py", "SUP-001, SUP-002, SUP-003, SUP-004, SUP-005"),
+            ("yelt/3 - retreatement_yelt_first.R lines 17-18 (entity, peril, currency, area cut out of the ELT file "
+             "name), yelt/3 - yelt_functions.R get_YELT (ELT of each allocated area, TNT columns of the severity), "
+             "report_downsizing_functions.R from_clymene_to_lob_catfile (LoBs of the ELTs)",
+             "tc/run/run_info.py, tc/inputs/chaining.py, tc/inputs/run_inputs.py",
+             "CHN-001, CHN-002, CHN-003, CHN-004"),
+            ("every R crash of KNOWN_ISSUES.md of the R tool turned into a check, without message in R or found "
+             "late (validation/docs/r_differences.md)", "tool/checks.md (catalogue of the 82 check codes)",
+             "DOC-001"),
+        ],
+    },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
-     "industrial sites, Parquet exposure.", "python": [], "tests": [], "r_evidence": []},
+     "industrial sites, Parquet exposure. Chaining: a real import run writes the run_info.json an ELT run accepts "
+     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).", "python": [], "tests": [], "r_evidence": []},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
-     "TNT, three perils.", "python": [], "tests": [], "r_evidence": []},
+     "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
+     "run_info.json; CHN-004 run on a real ELT step instead of the test step.", "python": [], "tests": [], "r_evidence": []},
     {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
      "python": [], "tests": [], "r_evidence": []},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
@@ -76,7 +140,8 @@ PHASES = [
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
      "maps.", "python": [], "tests": [], "r_evidence": []},
     {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "
-     "templates, packaging, documentation, archiving.", "python": [], "tests": [], "r_evidence": []},
+     "templates, packaging, documentation, archiving. Chaining: import, ELT, YELT run one after the other on the "
+     "cases of the R campaigns, each reading the previous run, compared with R up to the catfiles.", "python": [], "tests": [], "r_evidence": []},
 ]
 
 

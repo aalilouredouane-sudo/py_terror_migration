@@ -1,0 +1,179 @@
+# Input checks
+
+Before any calculation, each run checks its inputs and reports **every** problem at once in
+`logs/input_checks.csv` of its run folder. A line in that file has the level, the check code, the
+file and the place (sheet, row, column, LoB...), what is wrong and how to fix it.
+
+- **Error**: the run stops before any calculation (exit code 1). Fix every error, then run again.
+- **Warning**: the run goes on. Read it: the result may not be what you expect.
+
+This page lists every check code, by input. The message of the run always says which value is
+wrong; this page says what the check is for.
+
+| Inputs | Read by |
+|---|---|
+| [Run start](#run-start) | every run |
+| [parameters.xlsx](#parametersxlsx) | every run (the sheets of the run type) |
+| [O-files](#o-files) and [Notus cube](#notus-cube) | import |
+| [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
+| [Area allocation](#area-allocation) | YELT |
+| [Hazard files](#hazard-files) | YELT |
+| [Clymene STEC LoB mapping](#clymene-stec-lob-mapping) | YELT |
+| [Supplementation](#supplementation) | YELT with supplementation |
+| [Previous run](#previous-run) | ELT (import run), YELT (ELT run) |
+
+## Run start
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-INPUT-FOLDER | error | The input folder given on the command line does not exist. | Give the folder that holds `parameters.xlsx`. |
+| CHK-PARAMETERS-FILE | error | `parameters.xlsx` is not in the input folder. | Copy the template `parameters.xlsx` of the tool into the input folder and fill it in. |
+| CHK-PARAMETERS-READ | error | `parameters.xlsx` cannot be opened, or a sheet of the run type is missing. | Use the template of the tool; close the file in Excel if it is locked. |
+| CHK-REFERENTIALS | error | `referentials.xlsx`, next to `main.py`, cannot be read. | Put back the `referentials.xlsx` delivered with the tool. |
+| CHK-MAPPING-MODE | error | `import mapping=yes` is asked but the mapping of the sites is not Custom. | Choose Custom, or run `import` without `mapping=yes`. |
+| CHK-SNAPSHOT | warning | An input could not be copied to `inputs_snapshot/` of the run folder. | The run is complete, but the next runs cannot use the copy of this input (e.g. the YELT with an empty area folder). |
+
+## parameters.xlsx
+
+The workbook shows most of these checks itself (✖ next to the setting): the tool refuses exactly
+what the workbook refuses.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-PARAM-REQUIRED | error | A required setting is empty. | Fill it in (the cell comment gives an example). |
+| CHK-PARAM-CHOICE | error | The value is not in the list of the setting. | Choose a value of the drop-down list. |
+| CHK-PARAM-ONLY-VALUE | error | The value is in the list but not allowed with this peril or choice (e.g. a TNT charge list other than the default for Terrorism). | Choose the value the message gives. |
+| CHK-PARAM-NUMBER | error | The value is not a number, or not a whole number. | Type a number, without unit. |
+| CHK-PARAM-RANGE | error | The number is out of its range, or not a multiple of its step (the simulated years must be a multiple of 50,000). | Give a number in the range the message gives. |
+| CHK-PATH-MISSING | error | A folder or a file given in the workbook does not exist. | Give an existing path, absolute or relative to the folder of `parameters.xlsx`. |
+| CHK-PERIL-CODE | error | The Clymene peril code is unknown: no layer would be kept. | Empty the cell (default of the peril) or give one of the codes the message lists. |
+| CHK-PERIL-CODE | warning | The peril code shares its Clymene id with another peril (DROUGHT and WILDFIRE): the layers of both are kept. | Known issue of the R tool, kept until it is fixed. |
+| CHK-NOTUS-FILE | error | The Notus folder holds no CSV, or more than one, whose name holds `Notus_cube`. | Keep only the Notus cube of the run in the folder, or empty the cell. |
+
+## O-files
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-OFILE-MISSING | error | One of the 11 o-files of the Clymene extract is not in the o-file folder. | Put the 11 o-files of the extract in the folder. |
+| CHK-OFILE-TWICE | error | Two files end with the same o-file name (two extracts in one folder). | Keep the o-files of one extract only. |
+| CHK-OFILE-COLUMNS | error | A column used by the tool is missing from an o-file. | The o-files must come from the Clymene extract the tool was built for. |
+| CHK-OFILE-READ | error | An o-file cannot be read. | Give the o-files as exported by Clymene (UTF-8, separator `;`). |
+| CHK-OFILE-TYPE | error | Text in a number column (e.g. a decimal comma), on the rows kept by the import. | Export again: numbers with a dot and no thousands separator. |
+
+## Notus cube
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-NOTUS-READ | error | The Notus cube cannot be read. | Save it as CSV in UTF-8. |
+| CHK-NOTUS-COLUMNS | error | A column is missing (SiteId, Coverage, GulExposure, NetExposure). | Keep the columns of the cube, any case. |
+| CHK-NOTUS-VALUE | error | An exposure is empty, not a number or negative. | Numbers with a dot, exposures >= 0. |
+| CHK-NOTUS-COVERAGE | error | A site misses one of the coverages B, C, I or has one twice, or a row has another coverage. The R tool dropped such a site, or counted it twice, without message. | One row per site and coverage B, C, I (0 when the site has no value). |
+| CHK-NOTUS-NET | warning | The net exposure of a row is above its gross exposure. | Check the cube. |
+
+## Area files
+
+One CSV per area: a box (rows min and max, columns LAT, LON) or grid points (point number, lon,
+lat, PROFILE, WEIGHT).
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-AREA-FOLDER | error | The area folder holds no area file. | Put one CSV per area in the folder. |
+| CHK-AREA-READ | error | An area file or the allocation cannot be read. | Save it as CSV (UTF-8 or Windows-1252). |
+| CHK-AREA-COLUMNS | error | The columns are neither those of a box nor those of a point map. | Use the columns of the template. |
+| CHK-AREA-COORD | error | A coordinate is missing or out of range, a box does not have two rows, or its min is above its max. | Coordinates in decimal degrees (WGS84); row 1 min, row 2 max. |
+| CHK-AREA-POINT | warning | Industrial site failure: the box is a point, or is reduced to its centre, then widened to a square of the site surface, as the R tool does. | Give the site as one point (min = max) to make it explicit. |
+| CHK-AREA-WEIGHT | error | A WEIGHT cannot be read, or numbers and target tags are mixed in one file. | Leave WEIGHT empty, or give numbers >= 0, or target tags (e.g. `_EDU_0.00625_TRA_0.006`), not both. |
+| CHK-AREA-TARGET | warning | A target tag is not in WEIGHT_TARGETS of `referentials.xlsx`: it is ignored. | Use the targets the message lists. |
+| CHK-AREA-DUPLICATE | error | The same point is given twice with another PROFILE or WEIGHT: it would be drawn as two epicentres. | Keep one row per point (equal to 5 decimals). |
+| CHK-AREA-DUPLICATE | warning | The same point is given twice with the same values: it is modelled once. | Keep one row per point. |
+| CHK-AREA-PROFILE | warning | A PROFILE is not in AREA_PROFILES: the point is treated as Neutral. | Use the profiles the message lists. |
+| CHK-AREA-CITY | error | Predefined weights: the area is not a city of CITIES, or its region has no weights in WEIGHTS. | Name the area file after its city, complete WEIGHTS, or choose the equiprobable weighting. |
+| CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0. | Give target tags or weights, or choose the equiprobable weighting. |
+
+## Area allocation
+
+`YELT_areas_allocation.csv` in the area folder: rows MACRO_zone, Area, Sev_type, then one row of
+weights per RunID; one column per area.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-ALLOC-FILE | error | The allocation is not in the area folder. | Put `YELT_areas_allocation.csv` in the area folder of the YELT. |
+| CHK-ALLOC-LAYOUT | error | A row label is missing, an area is given twice, a cell of MACRO_zone / Area / Sev_type is empty, or a RunID is empty or given twice. | Follow the layout of the template. |
+| CHK-ALLOC-WEIGHT | error | A weight is not a number >= 0. | Give a weight to every area (0 leaves it out of the RunID). |
+| CHK-ALLOC-SUM | error | The weights of the areas of a macro zone do not sum to 1 in a RunID. | Correct the weights (tolerance 1e-6). |
+| CHK-ALLOC-ZONE | error | Terrorism: a macro zone is not in the frequency correlation of `referentials.xlsx`. | Use the macro zones the message lists. |
+| CHK-ALLOC-SEVXX | error | A severity type is still `SevXX`, as written by the import. | Replace it by the severity type of the site (name of its severity file). |
+| CHK-ALLOC-MAP | error | Predefined weights: an allocated area has no area file. | Add the area file, or choose the equiprobable weighting. |
+
+## Hazard files
+
+`*_Frequency_<macro zone>.csv` and `*_Severity_<severity type>.csv` in the hazard folder.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-HAZARD-FOLDER | error | No frequency file, or no severity file, in the hazard folder. | Name the files `*_Frequency_<zone>.csv` and `*_Severity_<type>.csv`. |
+| CHK-HAZARD-READ | error | A hazard file cannot be read. | Save it as CSV. |
+| CHK-HAZARD-NAME | error | Two files give the same macro zone or severity type. | Keep one file each. |
+| CHK-HAZARD-ZONE | error | A macro zone of the allocation has no frequency file. | Add the file; the zone is the end of the file name. |
+| CHK-HAZARD-SEVTYPE | error | A severity type of the allocation has no severity file. | Add the file; the type is the end of the file name, exactly as in the allocation. |
+| CHK-HAZARD-UNUSED | warning | A hazard file is not used by the allocation. | Check the macro zones and severity types of the allocation. |
+| CHK-FREQ-LAYOUT | error | A frequency file is not one row with the columns mean and var. | First line `"",mean,var`, second line `1,<mean>,<variance>`. |
+| CHK-FREQ-VALUE | error | mean or var is not a number >= 0, the mean is 0, or var is 0 with a mean that is not a whole number. | Give the mean and variance of the number of events per year. |
+| CHK-FREQ-LAW | warning | var 0: the same number of events every year; or var below the mean: a Poisson law of that mean is used, the variance is not. | Check the variance. |
+| CHK-SEV-LAYOUT | error | A severity file is not two rows (uniform, then GPD) with the expected columns. | Use the layout of the template. |
+| CHK-SEV-VALUE | error | A parameter is not a number, the weights are not >= 0 summing to 1, the uniform min is above its max, beta <= 0, or the cap is not above mu. | Correct the parameters of the law. |
+| CHK-SEV-JOIN | warning | The uniform part does not end at mu, where the GPD starts. | End the uniform part at mu. |
+| CHK-SEV-FLOOR | error | The severity floor (sheet YELT) is at or above the largest TNT charge of a severity type. | Lower the floor or raise the cap. |
+
+## Clymene STEC LoB mapping
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-MAP-READ | error | The mapping cannot be read. | Save it as CSV. |
+| CHK-MAP-COLUMNS | error | A required column is missing (LobSTEC, Segment, Clymene_LoB). | Use the columns of the template. |
+| CHK-MAP-COLUMNS | warning | Entity, Network, BusinessUnit or LoBName is missing: the pool catfile goes without it. | Add the columns of the template. |
+| CHK-MAP-EMPTY | error | A cell of a required column is empty. | Fill it in, or delete the row. |
+| CHK-MAP-TWICE | error | A Clymene LoB is on two rows: its loss would be counted twice. | Give each Clymene LoB once. |
+| CHK-MAP-UNKNOWN | error | A Clymene LoB of the mapping is neither in the ELTs nor in the supplementation. | Correct the name (the import writes a dot where Clymene has a space). |
+| CHK-MAP-MISSING | error | A LoB of the ELTs or of the supplementation is not in the mapping: its losses would be left out of the catfiles. | Add a row for it. |
+
+## Supplementation
+
+Files of the supplementation folder: miss factors, correlation matrix, scenarios and
+`Distributions_LoB.csv` (fitted LoBs), custom table (custom LoBs). The decimal mark and the
+separator are found in each file.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-SUPP-FILE | error | A file is missing: miss factors, correlation, laws of the fitted LoBs, or both severity files. | Put the files in the supplementation folder. |
+| CHK-SUPP-READ | error | A file cannot be read, or mixes decimal marks. | One separator and one decimal mark per file. |
+| CHK-SUPP-COLUMNS | error | A column is missing. | Use the columns the message lists. |
+| CHK-SUPP-NUMBER | error | A value is not a number. | Correct the value. |
+| CHK-SUPP-LOB | error | A LoB name is empty or given twice. | One row (or column) per LoB. |
+| CHK-SUPP-LOB-SETS | error | The files do not give the same LoBs, or a fitted LoB has no law. | Every LoB in every file, any order. |
+| CHK-SUPP-LOB-SETS | warning | A law is given for a LoB that is not fitted: it is ignored. | Remove the row, or add the LoB to the scenarios. |
+| CHK-SUPP-LOB-BOTH | error | A LoB is both fitted (scenarios) and custom. | Keep it in one file. |
+| CHK-SUPP-MISS-FACTOR | error | A miss factor is outside [0, 1). | 0: every event hits the LoB; 0.2: 20 % of the events miss it. |
+| CHK-SUPP-CORR | error | The correlation matrix is not square with the same LoBs, not symmetric, its diagonal is not 1, a value is outside [-1, 1], or it is not positive semi-definite. | Correct the correlations (e.g. A~B and A~C high but B~C low cannot hold together). |
+| CHK-SUPP-CORR-PROPERTY | error | With the property correlation of the sheet Supplementation, the matrix of the LoBs and the property is not positive semi-definite. | Lower the property correlation. |
+| CHK-SUPP-SCENARIO | error | A scenario is not consistent: Threshold < 0, RP1 <= 1, RP2 <= RP1, losses not increasing, Limit below Loss_RP2. | Correct the scenario of the LoB. |
+| CHK-SUPP-SCENARIO | warning | Limit equals Loss_RP2: every loss beyond RP2 is capped. | Check the limit. |
+| CHK-SUPP-LAW | error | Unknown severity law. | Lognormal, Weibull, Generalized Pareto or Pareto Right Truncated. |
+| CHK-SUPP-LAW | warning | Pareto Right Truncated has one free parameter and generally cannot match both scenarios. | Prefer Generalized Pareto. |
+| CHK-SUPP-CUSTOM | error | The custom table has fewer than two percentiles, percentiles not increasing from 0 to 1, negative losses or losses that decrease. | Percentile 0: threshold of the LoB, percentile 1: its PML. |
+
+## Previous run
+
+The ELT is given the folder of an import run, the YELT the folder of an ELT run, both written by
+this tool (`run_info.json`).
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-CHAIN-RUN | error | The folder is not a run of this tool, its `run_info.json` cannot be read, or it is a run of another type. | Give the folder `<type>_<date>` of the run. |
+| CHK-CHAIN-STATUS | error | The run did not complete, or the import waits for the second pass of the custom mapping. | See the logs of that run, run it again (or `import mapping=yes`) and give its new folder. |
+| CHK-CHAIN-MATCH | error | The run was made with another entity, peril, conflagration type or currency. | Give a run of the same entity, peril and currency, or correct the sheet General. |
+| CHK-CHAIN-VERSION | warning | The run was made by another version of the tool. | Run that step again if its method changed. |
+| CHK-CHAIN-AREAS | error | The area folder of the YELT is empty and the ELT run has no copy of its area folder. | Give the area folder of the YELT. |
+| CHK-CHAIN-AREA | error | An allocated area has no ELT in the ELT run. | Run the ELT with this area, or give it a weight of 0. |
+| CHK-CHAIN-TNT | error | The largest charge of a severity type is above the largest TNT charge of the ELT of an area. | Lower the cap of the severity file, or run the ELT with larger charges. |
+| CHK-CHAIN-LOB | error | A supplemented LoB has the name of a LoB of the ELTs. | Rename the supplemented LoB (e.g. `Supp_<name>`). |

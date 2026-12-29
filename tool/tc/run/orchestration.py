@@ -3,10 +3,14 @@
 Order of a run:
     1. create the run folder <outputs>/<type>_<date> and start the run log (logs/run.log);
     2. say on the console what is run, from where, to where;
-    3. check the input folder (exists, holds parameters.xlsx);
+    3. check the input folder (exists, holds parameters.xlsx) and read the sheets of parameters.xlsx
+       of the run type (tc/inputs/settings.py), then read and check the input files of the run type
+       (tc/inputs/run_inputs.py, with referentials.xlsx): every problem is listed, the run stops before
+       the step;
     4. run the step (filled phase by phase: import in phase 2, elt in phase 4, yelt in phases 5 to 7,
        decision-helper in phase 7);
-    5. write logs/input_checks.csv and say how the run ended.
+    5. write logs/input_checks.csv and run_info.json (read by the next runs, with inputs_snapshot/ copied
+       after the settings: tc/run/run_info.py) and say how the run ended.
 
 Exit codes (returned to the command prompt, used by scripts that chain runs):
     0  the run is complete
@@ -26,15 +30,21 @@ from tc import __version__
 from tc.common.issues import IssueLog
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
 from tc.common.logs import close_logging, log_issues, setup_logging
+from tc.inputs.referentials import ReferentialsError, default_referentials_path, read_referentials
+from tc.inputs.run_inputs import load_run_inputs
+from tc.inputs.settings import load_settings
+from tc.run.run_info import snapshot_inputs, write_run_info
 
 RUN_TYPES = ("import", "elt", "yelt", "decision-helper")
+TOOL_DIR = Path(__file__).resolve().parents[2]          # the folder of main.py and referentials.xlsx
 
 EXIT_DONE = 0
 EXIT_INPUT_ERRORS = 1
 EXIT_RUN_ERROR = 2
 EXIT_NOT_AVAILABLE = 3
 
-# Step of each run type: a function (inputs_dir, run_dir, log, mapping_done) -> exit code.
+# Step of each run type: a function (settings, run_dir, log, mapping_done) -> exit code,
+# settings being the checked parameters of the run (tc.inputs.settings.Settings).
 # None: not migrated yet; the phase that brings it is given in the message.
 STEPS = {
     "import": None,
@@ -69,6 +79,17 @@ def check_input_folder(inputs_dir, log):
                   PARAMETERS_FILE, hint=f"copy templates/{PARAMETERS_FILE} into the input folder and fill it in")
 
 
+def load_referentials(log, path=None):
+    """referentials.xlsx of the tool (next to main.py); None and an error when it cannot be read."""
+    path = path or default_referentials_path(TOOL_DIR)
+    try:
+        return read_referentials(path)
+    except (ReferentialsError, OSError, ValueError) as error:
+        log.error("CHK-REFERENTIALS", f"the referentials of the tool cannot be read: {error}", path.name,
+                  hint="put back the referentials.xlsx delivered with the tool, next to main.py")
+        return None
+
+
 def write_checks(path, log):
     """logs/input_checks.csv: one row per error or warning, in the order they were found."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,6 +120,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
     log = IssueLog()
     label = f"{run_type} (second pass of the custom mapping)" if mapping_done else run_type
     code = EXIT_RUN_ERROR     # until the run says otherwise (also on Ctrl+C)
+    started, settings, snapshot = datetime.now(), None, {}
     try:
         logger.info(f"TC tool {__version__} - run type: {label}")
         logger.info(f"Inputs : {inputs_dir}")
@@ -107,6 +129,18 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
                      f"command: {' '.join(sys.argv)}")
 
         check_input_folder(inputs_dir, log)
+        settings = None if log.has_errors else load_settings(inputs_dir, run_type, log)
+        if (inputs_dir / PARAMETERS_FILE).is_file():
+            snapshot = snapshot_inputs(settings, inputs_dir, run_dir, log)
+        if settings is not None and mapping_done and settings.get("Import", "mapping_mode") != "custom":
+            log.error("CHK-MAPPING-MODE", "import mapping=yes is the second pass of the custom mapping, but the "
+                      "mapping of the sites is not Custom", PARAMETERS_FILE, "sheet Import, Mapping of the sites",
+                      hint="choose Custom (then run import, edit the mapping files, run import mapping=yes), "
+                           "or run import without mapping=yes")
+        if not log.has_errors:
+            referentials = load_referentials(log)
+            if referentials is not None:
+                settings.files = load_run_inputs(settings, referentials, log)
         if log.has_errors:
             code = EXIT_INPUT_ERRORS
         elif STEPS[run_type] is None:
@@ -114,7 +148,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
                       f"(migration phase {PLANNED_PHASE[run_type]})", "command line")
             code = EXIT_NOT_AVAILABLE
         else:
-            code = STEPS[run_type](inputs_dir, run_dir, log, mapping_done)
+            code = STEPS[run_type](settings, run_dir, log, mapping_done)
     except Exception:     # noqa: BLE001 - every unexpected error ends in run.log with its traceback
         logger.debug(traceback.format_exc())
         logger.error("Unexpected error: the run stopped. The detail is at the end of "
@@ -123,6 +157,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
     finally:
         log_issues(logger, "Check", log)
         write_checks(run_dir / CHECKS_FILE, log)
+        write_run_info(run_dir, run_type, settings, code, started, __version__, mapping_done, snapshot)
         endings = {
             EXIT_DONE: "Run complete.",
             EXIT_INPUT_ERRORS: f"Run stopped: {len(log.errors)} input error(s), nothing was calculated. "
