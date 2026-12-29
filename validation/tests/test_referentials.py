@@ -18,6 +18,7 @@ R_TABLES = {
     "OCCUPANCY": "OCCUPANCY", "STRUCTURE": "STRUCTURE", "GEOCODE_RESOLUTION": "GEOCODE_RESOLUTION",
     "COUNTRY": "COUNTRY", "FREQ_CORRELATION": "TERROR_FREQ_CORRELATION", "AREA_PROFILES": "YELT_AREA_PROFILE",
     "WEIGHT_TARGETS": "WEIGHTS_Target_mapping", "WEIGHT_CLASSES": "WEIGHTS_CLASSES_mapping", "CITIES": "CITIES",
+    "WORLD_CITIES": "WORLD_CITIES",
 }
 R_COLUMN_NAMES = {"GEOCODE RESOLUTION": "GEOCODE.RESOLUTION"}      # read.xlsx: spaces of the headers become dots
 R_COLUMNS_DROPPED = {"FORMAT"}                                      # constant column of the Clymene sheets
@@ -103,13 +104,14 @@ class ReferentialsTest(TraceableTestCase):
 
         Purpose: replacing the www/ folder of the R tool by one referentials.xlsx must change no value
             used by the model: Clymene tables, frequency correlation, area profiles, weights, cities,
-            Terrorism damage curves.
+            Terrorism damage curves; nor the cities of the package maps that the import report uses.
         Source: www/ of the R tool read by R 3.5.2 with the code of the tool (dump_r_referentials.R:
             read_all_sheets, matrix of icd/1 - load_exposure_data_1.R lines 46-51, weights and cities of
-            yelt/3 - yelt_generation.R, list_struct of list_struct_TE.RData); tool/referentials.xlsx as
+            yelt/3 - yelt_generation.R, list_struct of list_struct_TE.RData, world.cities of the package maps with
+            at least 50,000 inhabitants as start/0 - functions_vulnerability.R lines 839-845); tool/referentials.xlsx as
             built by parity/build_referentials.py (until the model owner updates it).
         Expected: same rows in the same order and every cell equal (numbers exactly, in binary) for the
-            13 tables and the 5 regions of the weights; the damage curves equal for the 11 charges x 8
+            14 tables (8,878 cities of the package maps) and the 5 regions of the weights; the damage curves equal for the 11 charges x 8
             structures (23,360 values); the only R columns not kept are FORMAT and columns without any
             value; the only cells read differently are the text "NA" that R reads as missing, in the
             columns CNTRY_S (1) and CONTINENT_S (41) of COUNTRY, not used by the R code.
@@ -154,7 +156,7 @@ class ReferentialsTest(TraceableTestCase):
         self.check_true("damage curves: every value equal to R (charge, structure, index, ratio)", same)
         self.check_equal("damage curves: charges", sorted(set(curves["TNT_KG"])),
                          [50.0, 91.0, 165.7, 301.7, 549.3, 1000.0, 1820.6, 3314.6, 6034.4, 10986.1, 20001.0])
-        self.check_equal("cells of the tables compared with R", total, 7422)
+        self.check_equal("cells of the tables compared with R", total, 51812)
 
     def test_reading_errors(self):
         """[RFD-002] A referentials.xlsx with a sheet or a column missing is refused, naming what is missing

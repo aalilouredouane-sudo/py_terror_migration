@@ -9,7 +9,8 @@ run_info.json (written at the end of every run, whatever its end):
     outputs         what the step wrote for the next runs (filled by the step in settings.outputs):
                     import: waiting_for_mapping (custom mapping: the second pass is needed); exposure
                             {folder, sites, tiv, niv}; first_pass_run (second pass: the first pass used);
-                            industrial_sites {folder, areas, selected} (industrial site failure)
+                            industrial_sites {folder, areas, selected} (industrial site failure); reports
+                            (the files written in import_reports/)
                     elt: areas {area: {file, lobs, largest_tnt}} (file relative to the run folder)
 
 inputs_snapshot/ holds parameters.xlsx and a copy of the small inputs of the run (files of the folders and

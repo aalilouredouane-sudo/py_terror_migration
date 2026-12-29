@@ -10,7 +10,9 @@
 #     frequency correlation matrix (countries in scope);
 #   - the weights as yelt/3 - yelt_generation.R lines 16-18 (classes with "." for " ");
 #   - the cities with fread, as yelt/3 - yelt_generation.R line 6;
-#   - the Terrorism damage curves of www/Structure Lists/list_struct_TE.RData.
+#   - the Terrorism damage curves of www/Structure Lists/list_struct_TE.RData;
+#   - the cities of the package maps (world.cities) with at least 50,000 inhabitants, as exposure_reporting_city
+#     (start/0 - functions_vulnerability.R lines 839-845) before it names them city-country.
 # Writes one CSV per table: doubles in hexadecimal (sprintf("%a"), exact), logicals TRUE / FALSE,
 # missing values NA; and tables.csv (table, column, R class).
 
@@ -18,6 +20,7 @@ suppressMessages({
   library(data.table)
   library(openxlsx)
   library(stringr)
+  library(maps)
 })
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -71,6 +74,10 @@ for (sheet in names(weight_referential)) write_table(paste0("WEIGHTS_", sheet), 
 
 # cities, as yelt/3 - yelt_generation.R (line 6)
 write_table("CITIES", fread(file.path(app_dir, "www", "Referentiel_villes_osm.csv")))
+
+# cities of the package maps, as exposure_reporting_city (start/0 - functions_vulnerability.R lines 839-845)
+data(world.cities)
+write_table("WORLD_CITIES", world.cities[world.cities$pop >= 50000, c("name", "country.etc", "pop", "lat", "long")])
 
 # Terrorism damage curves
 env <- new.env()

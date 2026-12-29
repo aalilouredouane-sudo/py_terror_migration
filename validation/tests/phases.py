@@ -132,8 +132,9 @@ PHASES = [
                 "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py",
                 "tc/exposure/mapping.py", "tc/exposure/run.py", "validation/parity/dump_r_import.R",
                 "validation/parity/run_tool_import.py", "tc/exposure/industrial.py",
-                "validation/parity/dump_r_industrial.R", "validation/parity/run_tool_industrial.py"],
-     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) + _ids("BEN", [1, 2, 3, 4, 5]),
+                "validation/parity/dump_r_industrial.R", "validation/parity/run_tool_industrial.py",
+                "tc/exposure/reports.py", "validation/parity/dump_r_reports.R", "validation/parity/run_tool_reports.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) + _ids("BEN", [1, 2, 3, 4, 5, 6]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -159,6 +160,11 @@ PHASES = [
           "called at icd/1 - load_exposure_data_1.R line 296 on the portfolio before the mapping",
           "tc/exposure/industrial.py industrial_sites / write_industrial_areas, tc/exposure/run.py write_industrial",
           "IMP-012, IMP-013, BEN-005"),
+         ("icd/1 - load_exposure_data_1.R lines 186-188 (non-empty fields of the o-files), start/0 - "
+          "functions_vulnerability.R assess_exposure lines 576-678 (pre-mapping exposure summary, twelve tables) "
+          "and 829 (industrial sites report), exposure_reporting_city lines 836-911 (nearest city of each site)",
+          "tc/exposure/reports.py, tc/exposure/run.py (import_reports/), WORLD_CITIES of referentials.xlsx",
+          "IMP-014, IMP-015, BEN-006, RFD-001"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
@@ -172,7 +178,7 @@ PHASES = [
     {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "
      "copied, TC specifics, Decision Helper.", "python": [], "tests": [], "r_evidence": []},
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
-     "maps.", "python": [], "tests": [], "r_evidence": []},
+     "maps (among them the maps of the import: sites and NIV per city, top 10 and top 100 industrial sites).", "python": [], "tests": [], "r_evidence": []},
     {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "
      "templates, packaging, documentation, archiving. Chaining: import, ELT, YELT run one after the other on the "
      "cases of the R campaigns, each reading the previous run, compared with R up to the catfiles.", "python": [], "tests": [], "r_evidence": []},

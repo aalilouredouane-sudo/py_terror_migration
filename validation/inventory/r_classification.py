@@ -168,7 +168,9 @@ SECTIONS = {
          "tc/exposure/portfolio.py (read_portfolio), tc/inputs/ofiles.py (read_ofile: reading and types, phase 1)",
          "polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4 "
          "times faster, 0.9 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import"),
-        (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
+        (187, 190, "count of filled cells per o-file column (import report)", migrated(2),
+         "tc/exposure/reports.py (non_empty_fields, write_non_empty_fields)",
+         "import_reports/ofiles_non_empty_fields.xlsx; same counts as R (IMP-014, BEN-006)"),
         (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
                    "default STEC_LOB / SEGMENT / MULTISITE", migrated(2), "tc/exposure/sites.py (add_site_attributes)",
          "IMP-003; CHE: same 57 million values as R, 13 times faster (BEN-002). The split (Alpha, Beta) stays hard "
@@ -184,7 +186,9 @@ SECTIONS = {
          "NOT-001 / NOT-002; a site without a coverage or with one twice becomes CHK-NOTUS-COVERAGE"),
         (286, 294, "Notus values merged on the sites; RESOLUTION", migrated(2), "tc/exposure/niv.py (niv_from_notus)",
          "IMP-006; the inner join is kept (a site missing from the cube is left out) and reported by CHK-NOTUS-SITES"),
-        (295, 297, "pre-mapping exposure summary", planned(2), "tc/exposure/summary.py", ""),
+        (295, 297, "pre-mapping exposure summary", migrated(2),
+         "tc/exposure/reports.py (exposure_summary), tc/exposure/run.py",
+         "import_reports/premapping_exposure_summary.xlsx; the twelve tables of R (IMP-014, IMP-015, BEN-006)"),
         (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
          migrated(2), "tc/exposure/mapping.py (write_mapping_files), tc/exposure/run.py",
          "IMP-008, IMP-010; custom mapping only (the default mapping is applied without files); the first pass also "
@@ -455,11 +459,16 @@ FUNCTIONS = {
         planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
         "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
     ("start/0 - functions_vulnerability.R", "assess_exposure"): (
-        planned(2), "tc/exposure/summary.py + tc/exposure/industrial.py",
+        migrated(2), "tc/exposure/reports.py + tc/exposure/industrial.py",
         "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two. "
-        "Industrial sites, areas and default selection migrated (tc/exposure/industrial.py, IMP-012, IMP-013, "
-        "BEN-005); the summaries and the industrial Excel report come with the import reports"),
-    ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (planned(2), "tc/exposure/summary.py", ""),
+        "Summary: tc/exposure/reports.py (IMP-014, BEN-006); industrial sites, areas, default selection and "
+        "their Excel report: tc/exposure/industrial.py, reports.py (IMP-012, IMP-013, IMP-015, BEN-005). The maps "
+        "(cities, top 10 / 100 industrial sites) come with the maps of phase 8; the ELT (phase 4) calls the same "
+        "summary on the exposure of each area (modelled_exposure_summary.xlsx)"),
+    ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (
+        migrated(2), "tc/exposure/reports.py (city_names, nearest_cities)",
+        "nearest city of world.cities (package maps, now the sheet WORLD_CITIES of referentials.xlsx) with "
+        "scipy cKDTree instead of SearchTrees (IMP-014); the two leaflet maps come with the maps of phase 8"),
     ("start/0 - functions_vulnerability.R", "get_NL1"): (
         migrated(2), "tc/exposure/niv.py (contract_net_loss)", "constraint tables; layer BLimit / BcLimit swapped as R "
         "(IMP-25), reported"),
