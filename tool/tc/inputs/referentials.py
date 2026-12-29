@@ -78,7 +78,8 @@ TABLE_NOTES = {
     "WEIGHT_CLASSES": "Classes of charge (kg TNT) of the weights.",
     "CITIES": "OSM cities: the region (Continent) of an area named as a city (weighting 1).",
     "DAMAGE_CURVES_TE": "Terrorism damage ratio by charge, structure type and distance: the value at DISTANCE_INDEX "
-                        "applies to a site at a distance between DISTANCE_INDEX and DISTANCE_INDEX + 1 metres. "
+                        "applies to a site at a distance from DISTANCE_INDEX - 1 to DISTANCE_INDEX metres (index 1: "
+                        "under 1 metre); the last index of a curve is never used (as R). "
                         "Exists for the 11 charges of the 12-charge resolution only.",
     "WORLD_CITIES": "Cities of the world with at least 50,000 inhabitants (package maps of R): each located site is "
                     "given its nearest city in the exposure summary of the import.",

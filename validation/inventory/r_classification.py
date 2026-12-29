@@ -451,12 +451,15 @@ FUNCTIONS = {
     ("start/0 - functions_vulnerability.R", "gridSpatial"): (planned(4), "tc/elt/grid.py", "square grid of an area"),
     ("start/0 - functions_vulnerability.R", "rasterSpatial"): (DEAD, "-", ""),
     ("start/0 - functions_vulnerability.R", "hardened_structure_vulnerability"): (
-        planned(3), "tc/vulnerability/curves.py", "conflagration curves (TODO-DOC: post-migration review)"),
-    ("start/0 - functions_vulnerability.R", "office_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
-    ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (planned(3), "tc/vulnerability/curves.py", ""),
+        migrated(3), "tc/vulnerability/curves.py (hardened)",
+        "conflagration curves (TODO-DOC: post-migration review); VUL-004"),
+    ("start/0 - functions_vulnerability.R", "office_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (office)", "VUL-004"),
+    ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (domestic)", "VUL-004"),
     ("start/0 - functions_vulnerability.R", "get_batch"): (replaced(4), "tc/elt/parallel.py", "batches of grid points"),
     ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
-        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; terrorism curves by structure"),
+        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; its curves (lines 262, 284-318), radius, "
+        "search box and damage ratio lookup (lines 322-326, 352-384) migrated in phase 3: tc/vulnerability/curves.py, "
+        "geodesy.search_box, VUL-004"),
     ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
         planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
         "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
