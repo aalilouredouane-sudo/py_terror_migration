@@ -36,12 +36,14 @@ class Settings:
     Folders and files are absolute Paths. Choices hold the value used by the tool (e.g. weighting 0).
     files: input files read and checked before the step (tc/inputs/run_inputs.py), e.g. files["allocation"].
     outputs: what the step wrote for the next runs, saved in run_info.json (tc/run/run_info.py).
+    referentials: referentials.xlsx of the tool, read before the input files (tc/inputs/referentials.py).
     """
     inputs_dir: Path
     run_type: str
     values: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
     outputs: dict = field(default_factory=dict)
+    referentials: object = None
 
     def get(self, sheet, key):
         return self.values.get(sheet, {}).get(key)

@@ -7,7 +7,7 @@ Order of a run:
        of the run type (tc/inputs/settings.py), then read and check the input files of the run type
        (tc/inputs/run_inputs.py, with referentials.xlsx): every problem is listed, the run stops before
        the step;
-    4. run the step (filled phase by phase: import in phase 2, elt in phase 4, yelt in phases 5 to 7,
+    4. run the step (filled phase by phase: import in phase 2 (tc/exposure/run.py), elt in phase 4, yelt in phases 5 to 7,
        decision-helper in phase 7);
     5. write logs/input_checks.csv and run_info.json (read by the next runs, with inputs_snapshot/ copied
        after the settings: tc/run/run_info.py) and say how the run ended.
@@ -30,6 +30,7 @@ from tc import __version__
 from tc.common.issues import IssueLog
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
 from tc.common.logs import close_logging, log_issues, setup_logging
+from tc.exposure.run import run_import
 from tc.inputs.referentials import ReferentialsError, default_referentials_path, read_referentials
 from tc.inputs.run_inputs import load_run_inputs
 from tc.inputs.settings import load_settings
@@ -47,7 +48,7 @@ EXIT_NOT_AVAILABLE = 3
 # settings being the checked parameters of the run (tc.inputs.settings.Settings).
 # None: not migrated yet; the phase that brings it is given in the message.
 STEPS = {
-    "import": None,
+    "import": run_import,
     "elt": None,
     "yelt": None,
     "decision-helper": None,
@@ -140,6 +141,7 @@ def run(inputs_dir, outputs_dir, run_type, mapping_done=False, run_dir=None):
         if not log.has_errors:
             referentials = load_referentials(log)
             if referentials is not None:
+                settings.referentials = referentials
                 settings.files = load_run_inputs(settings, referentials, log)
         if log.has_errors:
             code = EXIT_INPUT_ERRORS

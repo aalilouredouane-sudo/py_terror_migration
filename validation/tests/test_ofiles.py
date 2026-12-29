@@ -427,13 +427,13 @@ class OfilesTest(TraceableTestCase):
             several minutes of reading.
         Source: tc/inputs/run_inputs.py; exit codes of tc/run/orchestration.py.
         Expected: o-file SITE missing: exit 1, CHK-OFILE-MISSING; Notus cube with a coverage missing: exit 1,
-            CHK-NOTUS-COVERAGE; o-files and Notus cube of the R test: no input error, exit 3 (step not
-            available yet).
+            CHK-NOTUS-COVERAGE; o-files and Notus cube of the R test: no input error, the import runs to its end
+            (exit 0).
         """
         for number, (drop, cube, exit_expected, codes) in enumerate((
                 (("output.FILE_SITE.txt",), None, orchestration.EXIT_INPUT_ERRORS, {"CHK-OFILE-MISSING"}),
                 ((), NOTUS_R_CASES[0][1], orchestration.EXIT_INPUT_ERRORS, {"CHK-NOTUS-COVERAGE"}),
-                ((), NOTUS_FAKE.read_text(encoding="utf-8"), orchestration.EXIT_NOT_AVAILABLE, set())), start=1):
+                ((), NOTUS_FAKE.read_text(encoding="utf-8"), orchestration.EXIT_DONE, set())), start=1):
             inputs = self.root / f"inputs_{number}"
             inputs.mkdir()
             shutil.copytree(self.ofile_folder(f"ofiles_{number}", drop=drop), inputs / "ofiles")

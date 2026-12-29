@@ -143,8 +143,8 @@ IMPORT_SPECS = (
                   required=False, empty_means="TE for Terrorism, CF for Conflagration", example="TE",
                   r_name="clymene_peril_iso2"),
     ParameterSpec("industrial_threshold", "EXPOSURE", "Industrial site threshold", "float",
-                  "Industrial site failure: an industrial (Seveso) site becomes an area when its value (B+C+I) "
-                  "reaches this amount.",
+                  "Industrial site failure: an industrial site that can fail (Seveso, industrial type 2 of the "
+                  "occupancy) becomes an area when its NIV reaches this amount.",
                   unit="currency", default=10_000_000, above=0, when=_IS_INDUSTRIAL, example="10,000,000",
                   r_name="industrial_extraction_threshold"),
     ParameterSpec("mapping_mode", "MAPPING", "Mapping of the sites", "choice",

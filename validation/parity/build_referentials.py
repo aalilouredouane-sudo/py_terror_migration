@@ -125,6 +125,19 @@ def damage_curves(r_dump_dir):
     })
 
 
+def world_cities(r_dump_dir):
+    """Cities of the package maps with at least 50,000 inhabitants, exported by R (dump_r_referentials.R)."""
+    with open(Path(r_dump_dir) / "WORLD_CITIES.csv", newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    return pd.DataFrame({
+        "name": [row["name"] for row in rows],
+        "country.etc": [row["country.etc"] for row in rows],
+        "pop": [int(row["pop"]) for row in rows],
+        "lat": [float.fromhex(row["lat"]) for row in rows],
+        "long": [float.fromhex(row["long"]) for row in rows],
+    })
+
+
 def dump_r_referentials(out_dir):
     """Run dump_r_referentials.R (R 3.5.2): the referentials as the R tool reads them."""
     if rscript() is None:
@@ -146,6 +159,7 @@ def sources():
         "WEIGHT_CLASSES": f"R tool www/{WEIGHTS_FILE.name}, sheet CLASSES_mapping",
         "CITIES": f"R tool www/{CITIES_FILE.name}",
         "DAMAGE_CURVES_TE": "R tool www/Structure Lists/list_struct_TE.RData (object list_struct)",
+        "WORLD_CITIES": "R package maps 3.3.0, data world.cities (cities with at least 50,000 inhabitants)",
     })
     return text
 
@@ -158,6 +172,7 @@ def build(target=None):
     with tempfile.TemporaryDirectory() as dump_dir:
         dump_r_referentials(dump_dir)
         tables["DAMAGE_CURVES_TE"] = damage_curves(dump_dir)
+        tables["WORLD_CITIES"] = world_cities(dump_dir)
     ordered = {sheet: tables[sheet] for sheet in TABLE_COLUMNS}
     write_referentials(target, ordered, sources())
     return target, {sheet: len(table) for sheet, table in ordered.items()}

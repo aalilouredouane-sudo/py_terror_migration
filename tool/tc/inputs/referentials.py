@@ -17,6 +17,8 @@ RFD-001); updated afterwards by the model owner in Excel.
     WEIGHT_CLASSES       same file, CLASSES_mapping                             YELT (weighting 1)
     CITIES               www/Referentiel_villes_osm.csv                          YELT (weighting 1), maps
     DAMAGE_CURVES_TE     www/Structure Lists/list_struct_TE.RData                ELT (Terrorism)
+    WORLD_CITIES         package maps of R (world.cities): the cities with at   import (exposure summary:
+                         least 50,000 inhabitants                                nearest city of each site)
 
 Not taken from www/ (not used by the R tool, or replaced): the sheets CLIENT, TCD-SEG, SEGMENT, BENCH;
 the Clymene referentials of the years N-1 and N-2 (AoC only); CLYMENE_OFILE_REFERENCE.xlsx (columns of
@@ -55,6 +57,7 @@ TABLE_COLUMNS = {
     "WEIGHT_CLASSES": ("class", "min", "max"),
     "CITIES": ("Country", "Nom_FR", "Name", "RELATION_ID", "ID", "NODE_ID", "Continent"),
     "DAMAGE_CURVES_TE": ("TNT_KG", "STRUCTURE", "DISTANCE_INDEX", "DAMAGE_RATIO"),
+    "WORLD_CITIES": ("name", "country.etc", "pop", "lat", "long"),
 }
 
 TABLE_NOTES = {
@@ -77,6 +80,8 @@ TABLE_NOTES = {
     "DAMAGE_CURVES_TE": "Terrorism damage ratio by charge, structure type and distance: the value at DISTANCE_INDEX "
                         "applies to a site at a distance between DISTANCE_INDEX and DISTANCE_INDEX + 1 metres. "
                         "Exists for the 11 charges of the 12-charge resolution only.",
+    "WORLD_CITIES": "Cities of the world with at least 50,000 inhabitants (package maps of R): each located site is "
+                    "given its nearest city in the exposure summary of the import.",
 }
 
 

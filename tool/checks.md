@@ -15,6 +15,9 @@ wrong; this page says what the check is for.
 | [Run start](#run-start) | every run |
 | [parameters.xlsx](#parametersxlsx) | every run (the sheets of the run type) |
 | [O-files](#o-files) and [Notus cube](#notus-cube) | import |
+| [Financial conditions (NIV)](#financial-conditions-niv) | import without Notus cube |
+| [Mapping of the sites](#mapping-of-the-sites) | import (second pass of the custom mapping for the mapping files) |
+| [Industrial site failure](#industrial-site-failure) | import, Conflagration with the industrial site failure |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
@@ -59,6 +62,7 @@ what the workbook refuses.
 | CHK-OFILE-COLUMNS | error | A column used by the tool is missing from an o-file. | The o-files must come from the Clymene extract the tool was built for. |
 | CHK-OFILE-READ | error | An o-file cannot be read. | Give the o-files as exported by Clymene (UTF-8, separator `;`). |
 | CHK-OFILE-TYPE | error | Text in a number column (e.g. a decimal comma), on the rows kept by the import. | Export again: numbers with a dot and no thousands separator. |
+| CHK-SITE-SPLIT | warning | Sites given as one value (Value) or as Building + Contents (BcValue) belong to contracts whose LoB has no split coefficient (LobTypeId outside 8 to 14, or none). As the R tool, they are split with -1: one coverage becomes negative and another one too high, the total stays. | Check the LoB of these contracts in Clymene. The split will be fixed after the migration. |
 
 ## Notus cube
 
@@ -69,6 +73,55 @@ what the workbook refuses.
 | CHK-NOTUS-VALUE | error | An exposure is empty, not a number or negative. | Numbers with a dot, exposures >= 0. |
 | CHK-NOTUS-COVERAGE | error | A site misses one of the coverages B, C, I or has one twice, or a row has another coverage. The R tool dropped such a site, or counted it twice, without message. | One row per site and coverage B, C, I (0 when the site has no value). |
 | CHK-NOTUS-NET | warning | The net exposure of a row is above its gross exposure. | Check the cube. |
+| CHK-NOTUS-SITES | warning | Sites of the exposure missing from the cube (left out of the exposure, as the R tool did without message), or sites of the cube missing from the exposure (ignored). The message gives both counts and the TIV left out. | Use a cube and o-files of the same extract. |
+
+## Financial conditions (NIV)
+
+Without Notus cube, the NIV of each site is computed from the Clymene conditions exactly as the
+R tool does. Where the R tool reads a condition differently from the Clymene methodology, the
+tool does the same during the migration and says so with one of these warnings. They do not stop
+the run: they tell you which of your conditions the NIV does not apply as Clymene would.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-NIV-PCT-DEDUCT | warning | Deductibles between -1 and 0 (a percentage of the loss in Clymene) or below -1, per table and column. They are read as amounts, so the percentage is not applied and the NIV is overstated. | Nothing for now; the NIV will apply the percentage after the migration. |
+| CHK-NIV-MINMAX | warning | Minimum or maximum layer deductibles are given; they are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-GROUPS | warning | Constraints on groups of sites (contract or layer site constraints) are given; their deductibles and limits are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-LAYER-LIMIT | warning | Layer limits BLimit or BcLimit are given: BLimit is applied to Building and Contents together, BcLimit to Building alone. | Nothing for now; fixed after the migration. |
+| CHK-NIV-SITE-DEDUCT | warning | Site deductibles (Deduct) on sites without a site limit; they are not used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-LAYERS | warning | Contracts with several layers: only the first layer of each contract (order of the o-file) is used. | Nothing for now; fixed after the migration. |
+| CHK-NIV-TWICE | warning | A site, a site constraint, a layer or a layer constraint written more than once: its loss is counted once per row. | Check the extract; the ids should be unique. |
+| CHK-NIV-RANGE | warning | Sites with a NIV above their TIV, or negative. | Usually explained by the warnings above (percentage deductibles, facultatives). |
+
+## Mapping of the sites
+
+After the NIV, each site gets its SEGMENT, STEC_LOB and MULTISITE (default values, or the mapping files edited between
+the two passes of the custom mapping), its structure and its geocoding. The R tool took the edited files as they were;
+what it did without a word is kept and reported.
+
+| Code | Level | What is wrong | What to do |
+|---|---|---|---|
+| CHK-MAPPING-FIRST-PASS | error | `import mapping=yes`: no first pass of the custom mapping of the same entity, peril and currency in the output folder. | Run `import` first (custom mapping), edit its `custom_mapping` files, then run `import mapping=yes` with the same output folder. |
+| CHK-SITEMAP-FILES | error | No mapping file in the `custom_mapping` folder of the first pass. | Run the first pass again. |
+| CHK-SITEMAP-READ | error | A mapping file cannot be read (encoding, separator). | Save it again as CSV from Excel. |
+| CHK-SITEMAP-COLUMNS | error | A mapping file has lost one of the columns Id, SEGMENT, STEC_LOB, MULTISITE. | Keep the header line written by the first pass. |
+| CHK-SITEMAP-ID | error | An Id that is not a number. | Do not edit the Id column. |
+| CHK-SITEMAP-EMPTY | error | SEGMENT, STEC_LOB or MULTISITE empty (or NA) on some rows: the message names the file and the rows. The R tool stopped with "Mapping uncomplete" without saying where. | Fill the column on every row. |
+| CHK-SITEMAP-MULTISITE | warning | MULTISITE neither TRUE nor FALSE (e.g. VRAI / FAUX written by a French Excel): as the R tool, these sites are not multisites. | Write TRUE or FALSE. |
+| CHK-SITEMAP-CLEANED | warning | SEGMENT with "_" or spaces (removed), STEC_LOB with spaces (replaced by "."), as the R tool. | Use the cleaned names in the Clymene STEC LoB mapping of the YELT. |
+| CHK-SITEMAP-MISSING | warning | Sites of the exposure missing from the mapping files: left out of the exposure, as the R tool. The message gives their NIV. | Put back the deleted rows. |
+| CHK-SITEMAP-TWICE | warning | A site written more than once in the mapping files: each row is a copy of the site, its exposure counted again, as the R tool. | Keep one row per site. |
+| CHK-SITEMAP-UNKNOWN | warning | Rows of the mapping files whose Id is not in the exposure: ignored. | Use the files of the first pass of this import. |
+| CHK-GEOCODE-LEVEL | warning | Sites whose geocoding level is not in the sheet GEOCODE_RESOLUTION of the referentials (no level 13 or 15), or missing: left out of the exposure, as the R tool. The message gives their TIV and NIV. | Check GeocodeLevelTypeId in Clymene. |
+
+## Industrial site failure
+
+The sites that can fail are those whose occupancy has the industrial type 2 (column GRM_TE_CF_INDUSTRIAL of the sheet OCCUPANCY of the referentials). Each one whose NIV reaches the industrial site threshold of the sheet Import becomes an area.
+
+| Code | Level | What it means | What to do |
+|---|---|---|---|
+| CHK-INDUSTRIAL-COORD | warning | Rows of industrial sites that can fail have no latitude or longitude: they are left out of the industrial sites and areas, as the R tool. The message gives their number and NIV. | Check the coordinates of these sites in Clymene. |
+| CHK-INDUSTRIAL-NONE | warning | No industrial site that can fail reaches the industrial site threshold: no area is written (the R tool stops). | Lower the industrial site threshold of the sheet Import, or check the occupancies of the industrial sites. |
 
 ## Area files
 

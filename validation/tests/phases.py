@@ -125,7 +125,49 @@ PHASES = [
     },
     {"id": 2, "name": "Import", "branch": "phase-2-import", "scope": "Clymene exposure, NIV, mapping, Notus, "
      "industrial sites, Parquet exposure. Chaining: a real import run writes the run_info.json an ELT run accepts "
-     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).", "python": [], "tests": [], "r_evidence": []},
+     "(outputs.waiting_for_mapping set by the first pass of the custom mapping, refused by the ELT: CHN-002).",
+     "python": ["tc/inputs/perils.py (run_peril_ids)", "tc/exposure/portfolio.py", "validation/parity/dump_r_portfolio.R",
+                "validation/parity/dump_r_perils.R", "validation/parity/run_tool_portfolio.py",
+                "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py",
+                "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py",
+                "tc/exposure/mapping.py", "tc/exposure/run.py", "validation/parity/dump_r_import.R",
+                "validation/parity/run_tool_import.py", "tc/exposure/industrial.py",
+                "validation/parity/dump_r_industrial.R", "validation/parity/run_tool_industrial.py",
+                "tc/exposure/reports.py", "validation/parity/dump_r_reports.R", "validation/parity/run_tool_reports.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) + _ids("BEN", [1, 2, 3, 4, 5, 6]),
+     "r_evidence": [
+         ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
+          "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
+          "tc/inputs/perils.py run_peril_ids", "IMP-002"),
+         ("icd/1 - load_exposure_data_1.R lines 86-185 (the 11 o-files read with fread and filtered on the peril, "
+          "the layers, the contracts, the exclusions, the sites)",
+          "tc/exposure/portfolio.py read_portfolio", "IMP-001, BEN-001"),
+         ("icd/1 - load_exposure_data_1.R lines 191-257 (site attributes from the referentials and the contracts, "
+          "split of Value / BcValue into B, C, I values, STEC_LOB, SEGMENT, MULTISITE, LayerOriginalId)",
+          "tc/exposure/sites.py add_site_attributes", "IMP-003, IMP-004, BEN-002"),
+         ("icd/1 - load_exposure_data_1.R lines 266-294 (NIV from the financial conditions or the Notus cube, "
+          "RESOLUTION), start/0 - functions_vulnerability.R get_NIV_loss / get_NL1 / get_NL2 / get_net_loss_by_SITE",
+          "tc/exposure/niv.py add_niv", "IMP-005, IMP-006, IMP-007, BEN-003"),
+         ("icd/1 - load_exposure_data_1.R lines 301-317 (site mapping files cut every site_file_split sites), "
+          "icd/1 - load_mapped_data.R lines 2-82 (files read back and checked complete, merged on the sites, LoB, "
+          "structure and geocoding of the sites)",
+          "tc/exposure/mapping.py write_mapping_files / read_mapping_files / apply_mapping",
+          "IMP-008, IMP-009, IMP-010, BEN-004"),
+         ("run_import.R (mapping_mode default, custom pass 1 / pass 2; RData Model_inputs_ready)",
+          "tc/exposure/run.py run_import (import, import mapping=yes; exposure/ in Parquet)", "IMP-011, BEN-004"),
+         ("start/0 - functions_vulnerability.R assess_exposure lines 684-829 (industrial sites of type 1 and 2, "
+          "summaries, extraction above the threshold, area files, YELT_areas_allocation.csv, default selection), "
+          "called at icd/1 - load_exposure_data_1.R line 296 on the portfolio before the mapping",
+          "tc/exposure/industrial.py industrial_sites / write_industrial_areas, tc/exposure/run.py write_industrial",
+          "IMP-012, IMP-013, BEN-005"),
+         ("icd/1 - load_exposure_data_1.R lines 186-188 (non-empty fields of the o-files), start/0 - "
+          "functions_vulnerability.R assess_exposure lines 576-678 (pre-mapping exposure summary, twelve tables) "
+          "and 829 (industrial sites report), exposure_reporting_city lines 836-911 (nearest city of each site)",
+          "tc/exposure/reports.py, tc/exposure/run.py (import_reports/), WORLD_CITIES of referentials.xlsx",
+          "IMP-014, IMP-015, BEN-006, RFD-001"),
+         ("run_import.R: the 26 import cases of the R test campaigns (R reference, cases/ and exposure/)",
+          "python main.py <inputs> <outputs> import [mapping=yes] (tc.run.orchestration.run)", "IMP-016"),
+     ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
     {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
@@ -138,7 +180,7 @@ PHASES = [
     {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "
      "copied, TC specifics, Decision Helper.", "python": [], "tests": [], "r_evidence": []},
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
-     "maps.", "python": [], "tests": [], "r_evidence": []},
+     "maps (among them the maps of the import: sites and NIV per city, top 10 and top 100 industrial sites).", "python": [], "tests": [], "r_evidence": []},
     {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "
      "templates, packaging, documentation, archiving. Chaining: import, ELT, YELT run one after the other on the "
      "cases of the R campaigns, each reading the previous run, compared with R up to the catfiles.", "python": [], "tests": [], "r_evidence": []},

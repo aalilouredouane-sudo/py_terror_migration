@@ -155,7 +155,8 @@ SECTIONS = {
     ],
     "icd/1 - load_exposure_data_1.R": [
         (1, 17, "sourcing of the functions, working folder", replaced(2), "tc/exposure/run.py", ""),
-        (18, 38, "Clymene peril of the run and its parents / children", planned(2), "tc/exposure/perils.py", ""),
+        (18, 38, "Clymene peril of the run and its parents / children", migrated(2),
+         "tc/inputs/perils.py (run_peril_ids)", "IMP-002"),
         (39, 53, "Clymene referential; terrorism frequency correlation matrix cleaned", migrated(1),
          "tc/inputs/referentials.py", "referentials.xlsx (phase 1 proposal)"),
         (54, 73, "column names and types of the o-files", replaced(1), "tc/inputs/ofiles.py (schema in the code)",
@@ -163,29 +164,42 @@ SECTIONS = {
         (74, 84, "the 11 o-files found by name in the o-file folder", replaced(1), "tc/inputs/ofiles.py (find_ofiles)",
          "an o-file missing or found twice becomes CHK-OFILE-MISSING / CHK-OFILE-TWICE (OFL-003)"),
         (85, 186, "the 11 o-files read (NULL as NA, columns selected) and filtered on the peril, the layers, the "
-                  "contracts, the exclusions", planned(2),
-         "tc/inputs/ofiles.py (read_ofile: reading and types, phase 1, OFL-001), tc/exposure/ofiles.py (filters)",
-         "polars streaming; LAYER_COVERED_PERIL kept only for the import"),
-        (187, 190, "count of filled cells per o-file column (import report)", planned(2), "tc/exposure/summary.py", ""),
+                  "contracts, the exclusions", migrated(2),
+         "tc/exposure/portfolio.py (read_portfolio), tc/inputs/ofiles.py (read_ofile: reading and types, phase 1)",
+         "polars streaming, each filter applied while reading (IMP-001); CHE: same 100 million values as R, 4 "
+         "times faster, 0.9 GB less (BEN-001); LAYER_COVERED_PERIL kept only for the import"),
+        (187, 190, "count of filled cells per o-file column (import report)", migrated(2),
+         "tc/exposure/reports.py (non_empty_fields, write_non_empty_fields)",
+         "import_reports/ofiles_non_empty_fields.xlsx; same counts as R (IMP-014, BEN-006)"),
         (191, 260, "site attributes (country, occupancy, entity, LoB...), split of the values by coverage, "
-                   "default STEC_LOB / SEGMENT / MULTISITE", planned(2), "tc/exposure/sites.py",
-         "TODO-DOC: the coverage split (Alpha, Beta) is hard coded per LobTypeId although the LOB sheet of the "
-         "referential has alpha / beta columns"),
-        (261, 277, "NIV: financial conditions when there is no Notus cube", planned(2), "tc/exposure/financial.py", ""),
+                   "default STEC_LOB / SEGMENT / MULTISITE", migrated(2), "tc/exposure/sites.py (add_site_attributes)",
+         "IMP-003; CHE: same 57 million values as R, 13 times faster (BEN-002). The split (Alpha, Beta) stays hard "
+         "coded per LobTypeId as R (same values as the alpha / beta of the LOB sheet, read from there after the "
+         "migration); a LoB without coefficient is split with -1 as R, reported by CHK-SITE-SPLIT (IMP-004, R tool "
+         "KNOWN_ISSUES IMP-24)"),
+        (261, 277, "NIV: financial conditions when there is no Notus cube", migrated(2),
+         "tc/exposure/niv.py (add_niv, niv_from_conditions)",
+         "IMP-005 / IMP-007; CHE: same 63 million values as R within 0.01 EUR or 1e-9, 13 times faster, 3.2 GB less (BEN-003). "
+         "The R reading of the conditions is kept and reported by CHK-NIV-* (R tool KNOWN_ISSUES IMP-20 to IMP-28)"),
         (278, 285, "Notus cube (AXA XL) read and summed per site (B, C, I values, TIV, NIV)", replaced(1),
          "tc/inputs/ofiles.py (read_notus_cube)",
          "NOT-001 / NOT-002; a site without a coverage or with one twice becomes CHK-NOTUS-COVERAGE"),
-        (286, 297, "Notus values merged on the sites; pre-mapping exposure summary", planned(2),
-         "tc/exposure/notus.py, tc/exposure/summary.py",
-         "TODO-DOC: the Notus cube is merged with an inner join: a site missing from the cube is dropped silently"),
+        (286, 294, "Notus values merged on the sites; RESOLUTION", migrated(2), "tc/exposure/niv.py (niv_from_notus)",
+         "IMP-006; the inner join is kept (a site missing from the cube is left out) and reported by CHK-NOTUS-SITES"),
+        (295, 297, "pre-mapping exposure summary", migrated(2),
+         "tc/exposure/reports.py (exposure_summary), tc/exposure/run.py",
+         "import_reports/premapping_exposure_summary.xlsx; the twelve tables of R (IMP-014, IMP-015, BEN-006)"),
         (298, 328, "mapping files written (split every site_file_split rows), exposure kept for pass 2",
-         planned(2), "tc/exposure/mapping.py", "pass 1 also saves the exposure (Parquet) for import mapping=yes"),
+         migrated(2), "tc/exposure/mapping.py (write_mapping_files), tc/exposure/run.py",
+         "IMP-008, IMP-010; custom mapping only (the default mapping is applied without files); the first pass also "
+         "saves the exposure (Parquet) for import mapping=yes; no empty last file (IMP-01)"),
     ],
     "icd/1 - load_mapped_data.R": [
         (1, 88, "mapping files read back, checked complete, merged on the sites; structure and geocoding mapped; "
-                "exposure saved (RData)", planned(2), "tc/exposure/mapping.py, tc/exposure/store.py",
-         "inner join on the mapping files (sites missing from them are dropped: IMP-03 / IMP-04 become checks); "
-         "RData replaced by Parquet"),
+                "exposure saved (RData)", migrated(2), "tc/exposure/mapping.py (read_mapping_files, apply_mapping), "
+                "tc/exposure/run.py (write_exposure)",
+         "IMP-008 to IMP-011, BEN-004; the inner joins are kept and reported (CHK-SITEMAP-MISSING / -TWICE, "
+         "CHK-GEOCODE-LEVEL), an empty value names its file and row (CHK-SITEMAP-EMPTY); RData replaced by Parquet"),
     ],
     "elt/2 - advance_inputs.R": [
         (1, 35, "TNT charges simulated (resolution) and impact distance per peril", planned(3),
@@ -414,10 +428,10 @@ FUNCTIONS = {
         replaced(1), "tc/inputs/parameters.py, tc/inputs/referentials.py", "openpyxl"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "set_colclass"): (
         replaced(1), "tc/inputs/ofiles.py (OFILE_TABLES)", "types set at reading (OFL-001)"),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
-    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (planned(2), "tc/exposure/perils.py", ""),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_parents"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_parents"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "perils_enfants"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
+    ("start/0 - functions_load_gross_clymene_exposure.R", "ajout_perils_enfants"): (migrated(2), "tc/inputs/perils.py", "IMP-002"),
     ("start/0 - functions_load_gross_clymene_exposure.R", "nomenclature_peril"): (
         migrated(1), "tc/inputs/perils.py (PERILS)",
         "an unknown code becomes CHK-PERIL-CODE; DROUGHT and WILDFIRE keep the id 17 of R, with a warning (SET-002)"),
@@ -442,15 +456,29 @@ FUNCTIONS = {
     ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
         planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; terrorism curves by structure"),
     ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
-        planned(2), "tc/exposure/financial.py", "keeps the financial tables of the kept sites"),
+        planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
+        "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
     ("start/0 - functions_vulnerability.R", "assess_exposure"): (
-        planned(2), "tc/exposure/summary.py + tc/exposure/industrial.py",
-        "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two"),
-    ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (planned(2), "tc/exposure/summary.py", ""),
-    ("start/0 - functions_vulnerability.R", "get_NL1"): (planned(2), "tc/exposure/financial.py", "net loss, step 1"),
-    ("start/0 - functions_vulnerability.R", "get_NL2"): (planned(2), "tc/exposure/financial.py", "net loss, step 2"),
-    ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (planned(2), "tc/exposure/financial.py", ""),
-    ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (planned(2), "tc/exposure/financial.py", "NIV of each site"),
+        migrated(2), "tc/exposure/reports.py + tc/exposure/industrial.py",
+        "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two. "
+        "Summary: tc/exposure/reports.py (IMP-014, BEN-006); industrial sites, areas, default selection and "
+        "their Excel report: tc/exposure/industrial.py, reports.py (IMP-012, IMP-013, IMP-015, BEN-005). The maps "
+        "(cities, top 10 / 100 industrial sites) come with the maps of phase 8; the ELT (phase 4) calls the same "
+        "summary on the exposure of each area (modelled_exposure_summary.xlsx)"),
+    ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (
+        migrated(2), "tc/exposure/reports.py (city_names, nearest_cities)",
+        "nearest city of world.cities (package maps, now the sheet WORLD_CITIES of referentials.xlsx) with "
+        "scipy cKDTree instead of SearchTrees (IMP-014); the two leaflet maps come with the maps of phase 8"),
+    ("start/0 - functions_vulnerability.R", "get_NL1"): (
+        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "constraint tables; layer BLimit / BcLimit swapped as R "
+        "(IMP-25), reported"),
+    ("start/0 - functions_vulnerability.R", "get_NL2"): (
+        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "net loss of the contracts (plain polars sums: last-bit "
+        "gaps from R's long double sums accepted); reused by the ELT (phase 4) with the damage ratios"),
+    ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (
+        migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "allocation to the sites by TIV; reused by the ELT"),
+    ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (
+        migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "IMP-005, BEN-003"),
     ("start/0 - functions_vulnerability.R", "computeLoss"): (planned(4), "tc/elt/losses.py", "net loss of the damaged sites"),
     ("start/0 - functions_vulnerability.R", "computeExpo"): (planned(4), "tc/elt/losses.py", ""),
     ("start/0 - functions_vulnerability.R", "get_net_loss_by_LOB"): (planned(4), "tc/elt/losses.py", ""),
