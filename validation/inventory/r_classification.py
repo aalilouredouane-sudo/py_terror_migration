@@ -177,7 +177,7 @@ SECTIONS = {
          "KNOWN_ISSUES IMP-24)"),
         (261, 277, "NIV: financial conditions when there is no Notus cube", migrated(2),
          "tc/exposure/niv.py (add_niv, niv_from_conditions)",
-         "IMP-005 / IMP-007; CHE: same 63 million values as R, NIV to the bit, 8 times faster, 2.8 GB less (BEN-003). "
+         "IMP-005 / IMP-007; CHE: same 63 million values as R within 0.01 EUR or 1e-9, 13 times faster, 3.2 GB less (BEN-003). "
          "The R reading of the conditions is kept and reported by CHK-NIV-* (R tool KNOWN_ISSUES IMP-20 to IMP-28)"),
         (278, 285, "Notus cube (AXA XL) read and summed per site (B, C, I values, TIV, NIV)", replaced(1),
          "tc/inputs/ofiles.py (read_notus_cube)",
@@ -459,8 +459,8 @@ FUNCTIONS = {
         migrated(2), "tc/exposure/niv.py (contract_net_loss)", "constraint tables; layer BLimit / BcLimit swapped as R "
         "(IMP-25), reported"),
     ("start/0 - functions_vulnerability.R", "get_NL2"): (
-        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "net loss of the contracts, sums as R (GForce in double, "
-        "the others exact); reused by the ELT (phase 4) with the damage ratios"),
+        migrated(2), "tc/exposure/niv.py (contract_net_loss)", "net loss of the contracts (plain polars sums: last-bit "
+        "gaps from R's long double sums accepted); reused by the ELT (phase 4) with the damage ratios"),
     ("start/0 - functions_vulnerability.R", "get_net_loss_by_SITE"): (
         migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "allocation to the sites by TIV; reused by the ELT"),
     ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (

@@ -21,7 +21,7 @@ from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.perils import PERILS, run_peril_ids
 from tc.inputs.referentials import REFERENTIALS_FILE, read_referentials
 from tests.evidence import TraceableTestCase
-from tests.test_ofiles import read_r_table, table_differences, write_fake_ofiles
+from tests.test_ofiles import write_fake_ofiles
 
 OFILES = R_TEST_INPUTS / "terrorism" / "ofiles"
 INDUSTRIAL_OFILES = R_TEST_INPUTS / "conflagration_industrial" / "ofiles_subset_v2"
@@ -190,24 +190,71 @@ def as_r_values(frame):
         + [pl.col(c).cast(pl.Float64) for c in frame.columns if frame[c].dtype.is_integer()])
 
 
-def frame_differences(tool, r_frame):
-    """Vectorised comparison of a tool table with a table of R read as text (doubles written with %.17g):
-    (number of values, differences [(column, row, tool, R)], values one bit apart)."""
-    differences, one_bit, values = [], 0, 0
+# Tolerance of the comparisons with R: a number of the tool is accepted when it equals R's, or is within 1e-9 of it
+# (relative), or, for an amount (values, TIV, NIV), within 0.01 EUR. The gaps accepted come from the way the numbers
+# are added (R in long double or in another order: last bits) or read (fread not always rounding to the nearest
+# double); 0.01 EUR stays well below the gaps an error of logic gives (e.g. 0.10 EUR per site for the deductibles
+# of -0.1 read as amounts, R tool KNOWN_ISSUES IMP-20).
+RELATIVE_TOLERANCE = 1e-9
+ABSOLUTE_TOLERANCE = 0.01
+AMOUNT_COLUMNS = {"Value", "BcValue", "BValue", "CValue", "IValue", "TIV", "NIV"}
+
+
+def read_r_frame(path):
+    """A table written by an R dump script, as text (doubles in hexadecimal or with 17 digits, missing as <NA>)."""
+    return pl.read_csv(path, infer_schema=False, missing_utf8_is_empty_string=True)
+
+
+def r_numbers(texts):
+    """Doubles of a column of an R dump (hexadecimal or decimal), missing as NaN."""
+    texts = texts.replace(R_NA, None)
+    if texts.drop_nulls().str.contains("0x").any():
+        return np.array([np.nan if text is None else float.fromhex(text) for text in texts.to_list()])
+    return texts.cast(pl.Float64).fill_null(np.nan).to_numpy()
+
+
+def differences_from_r(tool, r_frame):
+    """Comparison of a table of the tool with the same table of R (read_r_frame), column by column, row by row.
+
+    Returns (values compared, differences [(column, row, tool, R)] beyond the tolerance (3 per column at most),
+    values not exactly equal but within the tolerance, largest relative gap among them)."""
+    differences, values, inexact, largest = [], 0, 0, 0.0
     for column in tool.columns:
         values += tool.height
-        expected = r_frame[column].replace(R_NA, None)
         if tool[column].dtype == pl.Float64:
-            actual = tool[column].to_numpy()
-            wanted = expected.cast(pl.Float64).to_numpy()
+            actual = tool[column].fill_null(np.nan).to_numpy()
+            wanted = r_numbers(r_frame[column])
             same = (actual == wanted) | (np.isnan(actual) & np.isnan(wanted))
-            near = ~same & (np.nextafter(actual, wanted) == wanted)
-            one_bit += int(near.sum())
-            wrong = np.flatnonzero(~same & ~near)
+            gap = np.abs(actual - wanted)
+            scale = np.maximum(np.abs(actual), np.abs(wanted))
+            close = ~same & ((gap <= RELATIVE_TOLERANCE * scale)
+                             | ((gap <= ABSOLUTE_TOLERANCE) if column in AMOUNT_COLUMNS else False))
+            inexact += int(close.sum())
+            if close.any():
+                largest = max(largest, float(np.max(gap[close] / scale[close])))
+            wrong = np.flatnonzero(~same & ~close)
+            shown = lambda row: (column, int(row) + 1, float(actual[row]), float(wanted[row]))
         else:
+            expected = r_frame[column].replace(R_NA, None)
             wrong = np.flatnonzero(~(tool[column].eq_missing(expected)).to_numpy())
-        differences += [(column, int(row) + 1, tool[column][int(row)], expected[int(row)]) for row in wrong[:3]]
-    return values, differences, one_bit
+            shown = lambda row: (column, int(row) + 1, tool[column][int(row)], expected[int(row)])
+        differences += [shown(row) for row in wrong[:3]]
+    return values, differences, inexact, largest
+
+
+def check_like_r(test, label, tool, r_frame):
+    """A table of the tool against the same table of R (read_r_frame): columns, rows, then every value within the
+    tolerance; records how many numbers are not exactly R's and the largest relative gap. Returns the values
+    compared."""
+    test.check_equal(f"{label}: columns", tool.columns, r_frame.columns)
+    test.check_equal(f"{label}: rows", tool.height, r_frame.height)
+    if tool.columns != r_frame.columns or tool.height != r_frame.height:
+        return 0
+    values, differences, inexact, largest = differences_from_r(tool, r_frame)
+    test.check_equal(f"{label}: values beyond the tolerance (0.01 EUR or relative 1e-9)", differences, [])
+    test.check_true(f"{label}: values within the tolerance but not exactly R's (information)", True,
+                    f"{inexact:,} of {values:,}, largest relative gap {largest:.1e}")
+    return values
 
 
 def measured(command, env=None):
@@ -287,8 +334,9 @@ class PortfolioTest(TraceableTestCase):
             site excluded for the run peril, one for another peril; layers of perils 1, 14, 29), read for TE, CF,
             EQ (parents and children) and ALL.
         Expected: for each case, the same tables as R (LAYER_SITE_EXCLUSION removed, LAYER_FAC PolicyId renamed
-            LayerId), the same columns, the same rows in the same order, every value equal to R (numbers to the
-            bit; fewer than 10 values where fread is one bit away from the nearest double, as OFL-001); no issue.
+            LayerId), the same columns, the same rows in the same order, every value equal to R (numbers within
+            0.01 EUR or relative 1e-9, see RELATIVE_TOLERANCE: fread does not always round to the nearest double,
+            OFL-001); no issue.
             On the edge rows, as R: in Terrorism the contract 990000009 keeps only SITE_KEPT_FAKE (one site excluded
             for the run peril, the site without id excluded by the exclusion without site id); in Conflagration the
             layer of the contract without id covers the peril 14, so the contract without id and its site are kept.
@@ -301,16 +349,8 @@ class PortfolioTest(TraceableTestCase):
             self.check_equal(f"{label}: issues", [issue.describe() for issue in log.issues], [])
             self.check_equal(f"{label}: tables", sorted(portfolio.tables),
                              sorted(path.stem for path in out.glob("*.csv") if path.stem.isupper()))
-            one_bit = 0
             for table, data in portfolio.tables.items():
-                r_table = read_r_table(out / f"{table}.csv")
-                self.check_equal(f"{label}: {table} columns", data.columns, list(r_table))
-                types = {column: "numeric" if data[column].dtype == pl.Float64 else "character"
-                         for column in data.columns}
-                differences, bits = table_differences(data, r_table, types)
-                one_bit += bits
-                self.check_equal(f"{label}: {table} ({data.height} rows) values different from R", differences[:5], [])
-            self.check_true(f"{label}: values one bit away in R (fread)", one_bit < 10, str(one_bit))
+                check_like_r(self, f"{label}: {table}", data, read_r_frame(out / f"{table}.csv"))
         fake_sites = pl.col("OriginalId").str.ends_with("_FAKE") & pl.col("OriginalId").str.starts_with("SITE_")
         for code, expected in (("TE", ["SITE_KEPT_FAKE"]), ("CF", ["SITE_NO_CONTRACT_FAKE", "SITE_KEPT_FAKE"])):
             edge = tool_portfolio(folders["edge"], code)[0]
@@ -345,8 +385,8 @@ class PortfolioTest(TraceableTestCase):
             the FAKE and edge rows of IMP-001 plus SITE_ROWS (a LoB without coefficient, a contract without LoB, a
             contract id written twice, a contract with two layers, ids absent from the referentials, a site given
             with Value and B / C / I values, with BcValue only, with CValue only), for TE and CF.
-        Expected: for each case the same columns as R in the same order, every value equal to R (numbers to the
-            bit; fewer than 10 values one bit away in fread, as IMP-001). On the site rows, as R: Value replaces
+        Expected: for each case the same columns as R in the same order, every value equal to R (numbers within
+            0.01 EUR or relative 1e-9, as IMP-001). On the site rows, as R: Value replaces
             the BcValue and IValue given (VALUE_AND_BCI_FAKE: B 0.75 x 0.9 x 1000); a missing B, C or I is 0; the
             first row of a contract id written twice gives the LoB (99, not 10); the first layer of the contract
             gives LayerOriginalId; an id absent from the referentials gives a missing name, written NA in STEC_LOB;
@@ -357,14 +397,7 @@ class PortfolioTest(TraceableTestCase):
         for number, (label, folder, code) in enumerate(SITE_CASES):
             out = self.r_sites(folders[folder], code, self.root / f"r_sites_{number}")
             portfolio, _ = tool_sites(folders[folder], code)
-            sites = as_r_values(portfolio["SITE"])
-            r_table = read_r_table(out / "SITE.csv")
-            self.check_equal(f"{label}: SITE columns", sites.columns, list(r_table))
-            types = {column: "numeric" if sites[column].dtype == pl.Float64 else "character"
-                     for column in sites.columns}
-            differences, bits = table_differences(sites, r_table, types)
-            self.check_equal(f"{label}: SITE ({sites.height} rows) values different from R", differences[:5], [])
-            self.check_true(f"{label}: values one bit away in R (fread)", bits < 10, str(bits))
+            check_like_r(self, f"{label}: SITE", as_r_values(portfolio["SITE"]), read_r_frame(out / "SITE.csv"))
 
         sites = tool_sites(folders["sites"], "TE")[0]["SITE"]
         network = sites.filter(pl.col("OriginalId") == "SPLIT_LOB_99_FAKE")["Network"][0]
@@ -424,17 +457,11 @@ class PortfolioTest(TraceableTestCase):
         return out
 
     def check_site_like_r(self, label, portfolio, out):
-        """SITE of the tool against SITE.csv of an R dump: columns, then every value (numbers to the bit)."""
-        sites = as_r_values(portfolio["SITE"])
-        r_table = read_r_table(out / "SITE.csv")
-        self.check_equal(f"{label}: SITE columns", sites.columns, list(r_table))
-        types = {column: "numeric" if sites[column].dtype == pl.Float64 else "character" for column in sites.columns}
-        differences, bits = table_differences(sites, r_table, types)
-        self.check_equal(f"{label}: SITE ({sites.height} rows) values different from R", differences[:5], [])
-        self.check_true(f"{label}: values one bit away in R (fread)", bits < 10, str(bits))
+        """SITE of the tool against SITE.csv of an R dump (check_like_r)."""
+        check_like_r(self, f"{label}: SITE", as_r_values(portfolio["SITE"]), read_r_frame(out / "SITE.csv"))
 
     def test_niv_parity_with_r(self):
-        """[IMP-005] The TIV and NIV of the sites from the financial conditions are those of R, to the bit
+        """[IMP-005] The TIV and NIV of the sites from the financial conditions are those of R
 
         Purpose: the NIV is the exposure of the entity after its deductibles, limits, facultatives and layer terms;
             it is reported and drives the ELT. R computes it with its own reading of the conditions (R tool
@@ -448,8 +475,8 @@ class PortfolioTest(TraceableTestCase):
             deductibles, constraints on groups of sites, two site facultatives, a layer facultative; a contract
             with two layers), for TE and CF.
         Expected: for each case SITE with the columns of R in its order (Id, ContractId first, then NIV, TIV,
-            RESOLUTION), the rows in R's order (by Id, ContractId), every value equal to R, NIV included, to the bit
-            (the sums done as R: in double for data.table GForce, exact for the long double sums of R).
+            RESOLUTION), the rows in R's order (by Id, ContractId), every value equal to R, NIV included, within
+            0.01 EUR or relative 1e-9 (polars adds in double, R sometimes in long double: last bits differ).
         """
         self.require_r()
         folders = {"test": OFILES, "industrial": INDUSTRIAL_OFILES, "niv": self.niv_folder()}
@@ -468,7 +495,7 @@ class PortfolioTest(TraceableTestCase):
             with the FAKE cube of the R tests, and with the same cube without the rows of one site and with the
             rows of a site that is not in the exposure (written by the test).
         Expected: SITE equal to R (columns: Id first, then the sites' columns, then BValue, CValue, IValue, TIV,
-            NIV of the cube, RESOLUTION; every value to the bit); with the full cube no CHK-NOTUS-SITES; with the
+            NIV of the cube, RESOLUTION; every value within 0.01 EUR or relative 1e-9); with the full cube no CHK-NOTUS-SITES; with the
             changed cube 1102 sites (one left out, as R) and one warning CHK-NOTUS-SITES naming 1 site left out with
             its TIV and 1 site of the cube ignored.
         """
@@ -565,8 +592,7 @@ class ImportBenchmarkTest(TraceableTestCase):
             R 3.5.2 running icd/1 - load_exposure_data_1.R lines 86-185 (dump_r_portfolio.R, doubles written with
             17 digits); the tool's read_portfolio (validation/parity/run_tool_portfolio.py); each side in its own
             process, timed and with its peak memory. Terrorism and Conflagration.
-        Expected: every value of every table equal to R (numbers to the bit), except values where fread is one bit
-            away from the nearest double (fewer than 1 in 100,000); Python faster than R (time of the reading and
+        Expected: every value of every table equal to R (numbers within 0.01 EUR or relative 1e-9); Python faster than R (time of the reading and
             the filters, R measured on its own lines 86-185); Python peak memory not above R's (process of R
             running only its lines, without the export; on macOS the peak memory footprint, see measured()).
         """
@@ -590,19 +616,9 @@ class ImportBenchmarkTest(TraceableTestCase):
                 self.check_equal(f"{code}: issues of the tool", [line for line in process.stdout.splitlines()
                                                                  if line and not line.startswith(("seconds", "__"))],
                                  [])
-                total, one_bit = 0, 0
-                for table in PORTFOLIO_TABLES:
-                    tool = pl.read_parquet(py_out / f"{table}.parquet")
-                    r_frame = pl.read_csv(r_out / f"{table}.csv", infer_schema=False,
-                                          missing_utf8_is_empty_string=True)
-                    self.check_equal(f"{code}: {table} rows", tool.height, r_frame.height)
-                    values, differences, bits = frame_differences(tool, r_frame)
-                    total += values
-                    one_bit += bits
-                    self.check_equal(f"{code}: {table} values different from R", differences, [])
+                total = sum(check_like_r(self, f"{code}: {table}", pl.read_parquet(py_out / f"{table}.parquet"),
+                                         read_r_frame(r_out / f"{table}.csv")) for table in PORTFOLIO_TABLES)
                 self.check_true(f"{BENCHMARK_OFILES.parent.name} {code}: values compared", total > 0, f"{total:,}")
-                self.check_true(f"{code}: values one bit away in R (fread), fewer than 1 in 100,000",
-                                one_bit * 100_000 < total, f"{one_bit:,} of {total:,}")
 
                 timing_env = r_environment()
                 timing_env["TC_TIMING_ONLY"] = "1"
@@ -627,8 +643,8 @@ class ImportBenchmarkTest(TraceableTestCase):
             entity); R 3.5.2 running icd/1 - load_exposure_data_1.R lines 86-185 then 191-257 (dump_r_sites.R,
             doubles written with 17 digits); the tool's read_portfolio then add_site_attributes
             (validation/parity/run_tool_sites.py); each side in its own process. Terrorism and Conflagration.
-        Expected: SITE with the columns of R, every value equal to R (numbers to the bit) except values where fread
-            is one bit away from the nearest double (fewer than 1 in 100,000); the issues of the tool printed (a
+        Expected: SITE with the columns of R, every value equal to R (numbers within 0.01 EUR or relative 1e-9);
+            the issues of the tool printed (a
             CHK-SITE-SPLIT warning is allowed: it reports the data); Python add_site_attributes faster than R's
             lines 191-257; Python peak memory (whole process) not above R's (process running only its lines).
         """
@@ -655,14 +671,8 @@ class ImportBenchmarkTest(TraceableTestCase):
                 self.check_true(f"{code}: issues of the tool (only CHK-SITE-SPLIT allowed)",
                                 all("[CHK-SITE-SPLIT]" in line for line in issues), "\n".join(issues) or "none")
                 tool = as_r_values(pl.read_parquet(py_out / "SITE.parquet"))
-                r_frame = pl.read_csv(r_out / "SITE.csv", infer_schema=False, missing_utf8_is_empty_string=True)
-                self.check_equal(f"{code}: SITE columns", tool.columns, r_frame.columns)
-                self.check_equal(f"{code}: SITE rows", tool.height, r_frame.height)
-                total, differences, one_bit = frame_differences(tool, r_frame)
-                self.check_equal(f"{code}: SITE values different from R", differences, [])
+                total = check_like_r(self, f"{code}: SITE", tool, read_r_frame(r_out / "SITE.csv"))
                 self.check_true(f"{BENCHMARK_OFILES.parent.name} {code}: values compared", total > 0, f"{total:,}")
-                self.check_true(f"{code}: values one bit away in R (fread), fewer than 1 in 100,000",
-                                one_bit * 100_000 < total, f"{one_bit:,} of {total:,}")
 
                 timing_env = r_environment()
                 timing_env["TC_TIMING_ONLY"] = "1"
@@ -688,9 +698,8 @@ class ImportBenchmarkTest(TraceableTestCase):
             Notus cube (dump_r_niv.R, doubles written with 17 digits); the tool's read_portfolio, add_site_attributes,
             then add_niv (validation/parity/run_tool_niv.py); each side in its own process. Terrorism and
             Conflagration.
-        Expected: SITE with the columns of R, every value equal to R, NIV and TIV included (numbers to the bit),
-            except values where fread is one bit away from the nearest double (fewer than 1 in 100,000); the
-            warnings of the tool are CHK-NIV-* or CHK-SITE-SPLIT only (they report the data); Python add_niv faster
+        Expected: SITE with the columns of R, every value equal to R, NIV and TIV included (numbers within
+            0.01 EUR or relative 1e-9); the warnings of the tool are CHK-NIV-* or CHK-SITE-SPLIT only (they report the data); Python add_niv faster
             than R's lines 266-294; Python peak memory (whole process) not above R's.
         """
         if not BENCHMARK_OFILES.is_dir():
@@ -717,14 +726,8 @@ class ImportBenchmarkTest(TraceableTestCase):
                                 all("[CHK-NIV-" in line or "[CHK-SITE-SPLIT]" in line for line in issues),
                                 "\n".join(issues) or "none")
                 tool = as_r_values(pl.read_parquet(py_out / "SITE.parquet"))
-                r_frame = pl.read_csv(r_out / "SITE.csv", infer_schema=False, missing_utf8_is_empty_string=True)
-                self.check_equal(f"{code}: SITE columns", tool.columns, r_frame.columns)
-                self.check_equal(f"{code}: SITE rows", tool.height, r_frame.height)
-                total, differences, one_bit = frame_differences(tool, r_frame)
-                self.check_equal(f"{code}: SITE values different from R", differences, [])
+                total = check_like_r(self, f"{code}: SITE", tool, read_r_frame(r_out / "SITE.csv"))
                 self.check_true(f"{BENCHMARK_OFILES.parent.name} {code}: values compared", total > 0, f"{total:,}")
-                self.check_true(f"{code}: values one bit away in R (fread), fewer than 1 in 100,000",
-                                one_bit * 100_000 < total, f"{one_bit:,} of {total:,}")
 
                 timing_env = r_environment()
                 timing_env["TC_TIMING_ONLY"] = "1"

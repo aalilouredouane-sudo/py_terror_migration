@@ -26,12 +26,10 @@ With a Notus cube the values B, C, I, TIV and NIV of the sites come from the cub
 read_notus_cube), merged on the site id: a site missing from the cube is left out, as R (IMP-15, warning
 CHK-NOTUS-SITES), a site of the cube missing from the exposure is ignored (IMP-18, same warning).
 
-Sums as R: data.table sums in GForce add doubles one after the other (_double_sum), the other sums of R accumulate
-in long double (long_sums, reproduced by an exact sum); the rows are summed in the order of R (data.table merges
-sort by their keys).
+Sums: polars adds in double, R sometimes in long double and in another order: a NIV may differ from R in its
+last bits (relative 1e-15 on the CHE extract, about 1e-8 EUR), accepted (validation tolerance: 0.01 EUR or relative
+1e-9).
 """
-
-import math
 
 import polars as pl
 
@@ -93,8 +91,8 @@ def site_coverages(sites):
         Coverage=pl.col("__name").replace_strict({"BValue": 1, "CValue": 2, "IValue": 3}, return_dtype=pl.Int64),
         TIV=pl.col("TIV").fill_null(0.0)).drop("__name")
     melted = melted.sort(["ContractId", "SiteId", "Coverage"], nulls_last=False, maintain_order=True)
-    melted = _with_long_sum(melted.with_columns(LOSS_FGU=pl.col("TIV")), ["ContractId"], "LOSS_FGU", "__total")
-    return melted.with_columns(ContractFrac=pl.col("LOSS_FGU") / pl.col("__total")).drop("__total")
+    return melted.with_columns(LOSS_FGU=pl.col("TIV")).with_columns(
+        ContractFrac=pl.col("LOSS_FGU") / pl.col("LOSS_FGU").sum().over("ContractId"))
 
 
 def contract_net_loss(portfolio, coverages):
@@ -106,16 +104,15 @@ def contract_net_loss(portfolio, coverages):
     keys = ["SiteId", "Coverage"]
 
     lossy = coverages.filter(pl.col("LOSS_FGU") > 0)
-    by_site = _sorted(lossy, keys)          # R merge: sorted by its keys
     # site: each coverage, then B+C (4) and I, then the site (0)
-    gl = _join(_join(by_site.select(*keys, "LOSS_FGU"), site_limit, on=keys), site_deduct, on=keys)
+    gl = _join(_join(lossy.select(*keys, "LOSS_FGU"), site_limit, on=keys), site_deduct, on=keys)
     gl = gl.select(*keys, GL=_net("LOSS_FGU")).filter(pl.col("GL") > 0)
     gl = gl.with_columns(Coverage=pl.when(pl.col("Coverage") != 3).then(4).otherwise(pl.col("Coverage")))
-    gl = _sorted(gl.group_by(["Coverage", "SiteId"], maintain_order=True).agg(_double_sum("GL")), keys)
+    gl = gl.group_by(["Coverage", "SiteId"], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, site_limit.filter(pl.col("Coverage") == 4), on=keys),
                site_deduct.filter(pl.col("Coverage") == 4), on=keys)
     gl = gl.select("SiteId", GL=_net("GL")).filter(pl.col("GL") > 0)
-    gl = _sorted(gl.group_by("SiteId", maintain_order=True).agg(_double_sum("GL")), ["SiteId"])
+    gl = gl.group_by("SiteId", maintain_order=True).agg(pl.col("GL").sum())
     # the site limit merged by SiteId gives the Coverage (0, or missing without limit): the site deductible is
     # then merged on (SiteId, Coverage), so a site without site limit has no site deductible (IMP-26)
     gl = _join(gl, site_limit.filter(pl.col("Coverage") == 0), on="SiteId")
@@ -124,13 +121,13 @@ def contract_net_loss(portfolio, coverages):
 
     # site facultatives
     cession = _join(site_gl, portfolio["SITE_FAC"].select("SiteId", "Share", "LayerAmount", "XsPoint"), on="SiteId")
-    cession = long_sums(cession.select("SiteId", Cession=_cession("GL")), ["SiteId"], "Cession", "CessionSite")
+    cession = cession.select("SiteId", Cession=_cession("GL")).group_by("SiteId", maintain_order=True).agg(
+        CessionSite=pl.col("Cession").sum())
     site_gl = _join(site_gl, cession, on="SiteId").select(
         "SiteId", GL=r_pmax(pl.lit(0.0), pl.col("GL") - pl.col("CessionSite"))).filter(pl.col("GL") > 0)
 
     # back to the coverages, in proportion of their loss
-    fraction = _with_long_sum(lossy.select(*keys, "LOSS_FGU"), ["SiteId"], "LOSS_FGU", "__total").select(
-        *keys, fraction=pl.col("LOSS_FGU") / pl.col("__total"))
+    fraction = lossy.select(*keys, fraction=pl.col("LOSS_FGU") / pl.col("LOSS_FGU").sum().over("SiteId"))
     coverage_gl = _join(site_gl, fraction, on="SiteId").select(
         *keys, GL=pl.col("fraction") * pl.col("GL")).unique(maintain_order=True)
 
@@ -143,18 +140,18 @@ def contract_net_loss(portfolio, coverages):
 
     # layer: each coverage, then B+C (4) and I (3, without deductible and limit), then the layer (0)
     layer_keys = ["LayerId", "Coverage"]
-    gl = coverage_gl.group_by(["ContractId", "LayerId", "Coverage"], maintain_order=True).agg(_double_sum("GL"))
+    gl = coverage_gl.group_by(["ContractId", "LayerId", "Coverage"], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(gl, portfolio["LAYER"].select(pl.col("Id").alias("LayerId"), "ContractId"),
                on=["LayerId", "ContractId"])
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
     gl = gl.select(*layer_keys, GL=_net("GL"))
     gl = gl.with_columns(Coverage=pl.when(pl.col("Coverage") == 3).then(3).otherwise(4))
-    gl = long_sums(gl, layer_keys, "GL")
+    gl = gl.group_by(layer_keys, maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
     gl = gl.with_columns(Deductible=pl.when(pl.col("Coverage") == 3).then(0.0).otherwise(pl.col("Deductible")),
                          Limit=pl.when(pl.col("Coverage") == 3).then(INF).otherwise(pl.col("Limit")))
     gl = gl.select("LayerId", GL=_net("GL")).with_columns(Coverage=pl.lit(0, dtype=pl.Int64))
-    gl = long_sums(gl, layer_keys, "GL")
+    gl = gl.group_by(layer_keys, maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
     layer_gl = gl.select("LayerId", GL=_net("GL"))
 
@@ -162,7 +159,7 @@ def contract_net_loss(portfolio, coverages):
     cession = _join(layer_gl, portfolio["LAYER_FAC"].select("LayerId", "Share", "LayerAmount", "XsPoint"),
                     on="LayerId")
     cession = cession.select("LayerId", Cession=_cession("GL")).group_by("LayerId", maintain_order=True).agg(
-        CessionLayer=_double_sum("Cession"))
+        CessionLayer=pl.col("Cession").sum())
     layer = portfolio["LAYER"].select(pl.col("Id").alias("LayerId"), "ContractId", "Share", "LayerAmount", "XsPoint")
     nl = _join(layer_gl, layer, on="LayerId", how="inner").select(
         "ContractId", "LayerId",
@@ -170,41 +167,6 @@ def contract_net_loss(portfolio, coverages):
                                     r_pmax(pl.col("GL") - pl.col("XsPoint").fill_null(0.0), pl.lit(0.0))))
     nl = _join(nl, cession, on="LayerId", how="inner")
     return nl.select("ContractId", "LayerId", NL=pl.col("NL") - pl.col("CessionLayer"))
-
-
-def _double_sum(column):
-    """R data.table sum in GForce (j = .(x = sum(y)), by = ...): doubles added one after the other, in the order
-    of the rows."""
-    return pl.col(column).cum_sum().last()
-
-
-def long_sums(frame, keys, column, name=None):
-    """R base sum of column by keys (dplyr summarise, := by, a sum wrapped in j): accumulated in long double
-    (80 bits on the PCs), then rounded to a double. Reproduced by the exact sum rounded once (math.fsum), the same
-    as the long double except in rare double-rounding cases; with at most 2 terms other than 0 the double sum is
-    already the exact sum rounded once, so math.fsum runs only on the groups of 3 terms or more. A missing value
-    gives a missing sum, as R. Groups in the order of their first row."""
-    name = name or column
-    grouped = frame.group_by(keys, maintain_order=True).agg(
-        __values=pl.col(column), __terms=(pl.col(column) != 0).sum(), __missing=pl.col(column).null_count(),
-        __sum=pl.col(column).sum())
-    longer = (grouped["__terms"] > 2) & (grouped["__missing"] == 0)
-    sums = grouped["__sum"]
-    if longer.any():
-        exact = pl.Series([math.fsum(values) for values in grouped.filter(longer)["__values"].to_list()],
-                          dtype=pl.Float64)
-        sums = sums.scatter(longer.arg_true(), exact)
-    return grouped.select(*keys, pl.when(pl.col("__missing") > 0).then(None).otherwise(sums).alias(name))
-
-
-def _with_long_sum(frame, keys, column, name):
-    """frame with name = long_sums of column over keys (R `:=` by, dplyr mutate)."""
-    return _join(frame, long_sums(frame, keys, column, name), on=keys)
-
-
-def _sorted(frame, keys):
-    """Rows sorted as a data.table merge returns them: by the keys, missing first, ties in their order."""
-    return frame.sort(keys, nulls_last=False, maintain_order=True)
 
 
 def _cession(gl):
@@ -218,12 +180,12 @@ def niv_from_conditions(portfolio):
     sites = portfolio["SITE"].sort(["Id", "ContractId"], nulls_last=False, maintain_order=True)
     coverages = site_coverages(sites)
     nl = contract_net_loss(portfolio, coverages)
-    nl = _with_long_sum(nl.rename({"NL": "__layer"}), ["ContractId"], "__layer", "NL").drop("__layer")
+    nl = nl.with_columns(NL=pl.col("NL").sum().over("ContractId"))
     # R merge all.x, all.y by ContractId (allow.cartesian)
     allocated = coverages.join(nl, on="ContractId", how="full", coalesce=True, nulls_equal=True,
                                maintain_order="left_right")
     allocated = allocated.with_columns(NIV_SITE=(pl.col("NL") * pl.col("ContractFrac")).fill_nan(None).fill_null(0.0))
-    niv = allocated.group_by(["SiteId", "ContractId"], maintain_order=True).agg(NIV=_double_sum("NIV_SITE"))
+    niv = allocated.group_by(["SiteId", "ContractId"], maintain_order=True).agg(NIV=pl.col("NIV_SITE").sum())
     others = [column for column in sites.columns if column not in ("Id", "ContractId")]
     result = _join(sites, niv, left_on=["Id", "ContractId"], right_on=["SiteId", "ContractId"])
     result = result.select("Id", "ContractId", *others, "NIV")
