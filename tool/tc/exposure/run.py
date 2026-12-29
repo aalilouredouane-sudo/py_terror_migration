@@ -5,13 +5,15 @@ icd/1 - load_mapped_data.R), whose RData <entity>_<peril>_Model_inputs_ready.RDa
 run (one Parquet file per table used after the import).
 
     default mapping       o-files -> portfolio of the peril (portfolio.py) -> attributes and B / C / I values of the
-                          sites (sites.py) -> TIV and NIV (niv.py) -> default mapping, structure, geocoding
-                          (mapping.py) -> exposure/
+                          sites (sites.py) -> TIV and NIV (niv.py) -> [industrial site failure: industrial_sites_areas/
+                          from the sites before the mapping (industrial.py), as R] -> default mapping, structure,
+                          geocoding (mapping.py) -> exposure/
     custom mapping,       the same until the NIV -> exposure/ (not mapped yet) and custom_mapping/ (the files to
     first pass            edit); run_info.json says that the run waits for the second pass
     custom mapping,       the last first pass of the same output folder, entity, peril and currency: its exposure/
-    second pass           and its edited custom_mapping/ -> mapping, structure, geocoding -> exposure/ of this run
-    (import mapping=yes)
+    second pass           and its edited custom_mapping/ -> [industrial areas again, from that exposure before the
+    (import mapping=yes)  mapping: the same as the first pass] -> mapping, structure, geocoding -> exposure/ of this
+                          run
 
 The ELT reads the exposure/ of a completed import run that does not wait for the mapping (tc/inputs/chaining.py).
 """
@@ -20,8 +22,9 @@ from pathlib import Path
 
 import polars as pl
 
-from tc.common.layout import CUSTOM_MAPPING_DIR, EXPOSURE_DIR
+from tc.common.layout import CUSTOM_MAPPING_DIR, EXPOSURE_DIR, INDUSTRIAL_AREAS_DIR, INDUSTRIAL_SELECTION_FILE
 from tc.common.logs import get_logger
+from tc.exposure.industrial import industrial_sites, write_industrial_areas
 from tc.exposure.mapping import apply_mapping, default_mapping, read_mapping_files, write_mapping_files
 from tc.exposure.niv import add_niv
 from tc.exposure.portfolio import Portfolio, read_portfolio
@@ -38,6 +41,25 @@ logger = get_logger("exposure")
 EXPOSURE_TABLES = ("LAYER", "LAYER_FAC", "LAYER_CONSTRAINT", "LAYER_SITE_CONSTRAINT", "CONTRACT", "SITE",
                    "SITE_CONSTRAINT", "SITE_FAC", "CONTRACT_SITE_CONSTRAINT")
 EXIT_DONE, EXIT_INPUT_ERRORS = 0, 1
+INDUSTRIAL = 2                 # conflagration_type of industrial site failure
+SELECTION_COLUMNS = ("name", "Id", "NIV", "TIV", "Country", "Occupancy", "Latitude", "Longitude")
+
+
+def write_industrial(settings, portfolio, run_dir, log):
+    """Industrial site failure: the areas of the industrial sites reaching the threshold, their allocation and the
+    default selection (tc/exposure/industrial.py), from the exposure before the mapping, as R."""
+    found = industrial_sites(portfolio["SITE"], settings.referentials,
+                             settings.get(IMPORT_SHEET, "industrial_threshold"), log)
+    extracted = found["extracted"]
+    if extracted.height:
+        write_industrial_areas(extracted, run_dir / INDUSTRIAL_AREAS_DIR)
+        positions = [position - 1 for position in found["selection"]]
+        extracted[positions].select(SELECTION_COLUMNS).write_csv(run_dir / INDUSTRIAL_SELECTION_FILE)
+        logger.info(f"Industrial site areas written in {run_dir / INDUSTRIAL_AREAS_DIR} ({extracted.height:,} areas; "
+                    f"default selection of {len(positions)} in {INDUSTRIAL_SELECTION_FILE}). Copy the areas to "
+                    "model into your area folder, edit YELT_areas_allocation.csv (rename SevXX) before the YELT.")
+    settings.outputs["industrial_sites"] = {"folder": INDUSTRIAL_AREAS_DIR if extracted.height else None,
+                                            "areas": extracted.height, "selected": len(found["selection"])}
 
 
 def write_exposure(portfolio, folder):
@@ -96,6 +118,7 @@ def run_import(settings, run_dir, log, mapping_done=False):
     run_dir = Path(run_dir)
     custom = settings.get(IMPORT_SHEET, "mapping_mode") == "custom"
     terrorism = settings.peril == "Terrorism"
+    industrial = not terrorism and settings.get(GENERAL_SHEET, "conflagration_type") == INDUSTRIAL
 
     if mapping_done:
         first = first_pass_run(settings, run_dir, log)
@@ -107,10 +130,14 @@ def run_import(settings, run_dir, log, mapping_done=False):
             return EXIT_INPUT_ERRORS
         portfolio = read_exposure(first / EXPOSURE_DIR)
         settings.outputs["first_pass_run"] = first.name
+        if industrial:
+            write_industrial(settings, portfolio, run_dir, log)
     else:
         portfolio = gross_exposure(settings, log)
         if portfolio is None:
             return EXIT_INPUT_ERRORS
+        if industrial:
+            write_industrial(settings, portfolio, run_dir, log)
         if custom:
             write_exposure(portfolio, run_dir / EXPOSURE_DIR)
             files = write_mapping_files(portfolio["SITE"], run_dir / CUSTOM_MAPPING_DIR,

@@ -131,8 +131,9 @@ PHASES = [
                 "tc/exposure/sites.py", "validation/parity/dump_r_sites.R", "validation/parity/run_tool_sites.py",
                 "tc/exposure/niv.py", "validation/parity/dump_r_niv.R", "validation/parity/run_tool_niv.py",
                 "tc/exposure/mapping.py", "tc/exposure/run.py", "validation/parity/dump_r_import.R",
-                "validation/parity/run_tool_import.py"],
-     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) + _ids("BEN", [1, 2, 3, 4]),
+                "validation/parity/run_tool_import.py", "tc/exposure/industrial.py",
+                "validation/parity/dump_r_industrial.R", "validation/parity/run_tool_industrial.py"],
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) + _ids("BEN", [1, 2, 3, 4, 5]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -153,6 +154,11 @@ PHASES = [
           "IMP-008, IMP-009, IMP-010, BEN-004"),
          ("run_import.R (mapping_mode default, custom pass 1 / pass 2; RData Model_inputs_ready)",
           "tc/exposure/run.py run_import (import, import mapping=yes; exposure/ in Parquet)", "IMP-011, BEN-004"),
+         ("start/0 - functions_vulnerability.R assess_exposure lines 684-829 (industrial sites of type 1 and 2, "
+          "summaries, extraction above the threshold, area files, YELT_areas_allocation.csv, default selection), "
+          "called at icd/1 - load_exposure_data_1.R line 296 on the portfolio before the mapping",
+          "tc/exposure/industrial.py industrial_sites / write_industrial_areas, tc/exposure/run.py write_industrial",
+          "IMP-012, IMP-013, BEN-005"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},

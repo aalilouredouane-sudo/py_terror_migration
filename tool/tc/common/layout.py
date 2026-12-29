@@ -14,7 +14,9 @@ Every module takes these names from here, so that a file is named in one place o
     import run:
         exposure/                   one Parquet file per exposure table used after the import
         custom_mapping/             files to edit between the two passes of the custom mapping
-        industrial_sites_areas/     one area per extracted industrial site (industrial site failure)
+        industrial_sites_areas/     one area per extracted industrial site and YELT_areas_allocation.csv
+                                    (industrial site failure)
+        industrial_sites_selection.csv  the default selection among these areas
     elt run:
         elt/                        one event loss table (CSV) per area
     yelt run:
@@ -39,6 +41,7 @@ SUMMARY_FILE = "summary.xlsx"
 EXPOSURE_DIR = "exposure"
 CUSTOM_MAPPING_DIR = "custom_mapping"
 INDUSTRIAL_AREAS_DIR = "industrial_sites_areas"
+INDUSTRIAL_SELECTION_FILE = "industrial_sites_selection.csv"
 ELT_DIR = "elt"
 CATFILES_DIR = "catfiles"
 DETAILS_DIR = "details"

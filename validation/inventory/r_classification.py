@@ -456,7 +456,9 @@ FUNCTIONS = {
         "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
     ("start/0 - functions_vulnerability.R", "assess_exposure"): (
         planned(2), "tc/exposure/summary.py + tc/exposure/industrial.py",
-        "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two"),
+        "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two. "
+        "Industrial sites, areas and default selection migrated (tc/exposure/industrial.py, IMP-012, IMP-013, "
+        "BEN-005); the summaries and the industrial Excel report come with the import reports"),
     ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (planned(2), "tc/exposure/summary.py", ""),
     ("start/0 - functions_vulnerability.R", "get_NL1"): (
         migrated(2), "tc/exposure/niv.py (contract_net_loss)", "constraint tables; layer BLimit / BcLimit swapped as R "

@@ -17,6 +17,7 @@ wrong; this page says what the check is for.
 | [O-files](#o-files) and [Notus cube](#notus-cube) | import |
 | [Financial conditions (NIV)](#financial-conditions-niv) | import without Notus cube |
 | [Mapping of the sites](#mapping-of-the-sites) | import (second pass of the custom mapping for the mapping files) |
+| [Industrial site failure](#industrial-site-failure) | import, Conflagration with the industrial site failure |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
@@ -112,6 +113,15 @@ what it did without a word is kept and reported.
 | CHK-SITEMAP-TWICE | warning | A site written more than once in the mapping files: each row is a copy of the site, its exposure counted again, as the R tool. | Keep one row per site. |
 | CHK-SITEMAP-UNKNOWN | warning | Rows of the mapping files whose Id is not in the exposure: ignored. | Use the files of the first pass of this import. |
 | CHK-GEOCODE-LEVEL | warning | Sites whose geocoding level is not in the sheet GEOCODE_RESOLUTION of the referentials (no level 13 or 15), or missing: left out of the exposure, as the R tool. The message gives their TIV and NIV. | Check GeocodeLevelTypeId in Clymene. |
+
+## Industrial site failure
+
+The sites that can fail are those whose occupancy has the industrial type 2 (column GRM_TE_CF_INDUSTRIAL of the sheet OCCUPANCY of the referentials). Each one whose NIV reaches the industrial site threshold of the sheet Import becomes an area.
+
+| Code | Level | What it means | What to do |
+|---|---|---|---|
+| CHK-INDUSTRIAL-COORD | warning | Rows of industrial sites that can fail have no latitude or longitude: they are left out of the industrial sites and areas, as the R tool. The message gives their number and NIV. | Check the coordinates of these sites in Clymene. |
+| CHK-INDUSTRIAL-NONE | warning | No industrial site that can fail reaches the industrial site threshold: no area is written (the R tool stops). | Lower the industrial site threshold of the sheet Import, or check the occupancies of the industrial sites. |
 
 ## Area files
 
