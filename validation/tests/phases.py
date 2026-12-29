@@ -134,7 +134,7 @@ PHASES = [
                 "validation/parity/run_tool_import.py", "tc/exposure/industrial.py",
                 "validation/parity/dump_r_industrial.R", "validation/parity/run_tool_industrial.py",
                 "tc/exposure/reports.py", "validation/parity/dump_r_reports.R", "validation/parity/run_tool_reports.py"],
-     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) + _ids("BEN", [1, 2, 3, 4, 5, 6]),
+     "tests": _ids("IMP", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) + _ids("BEN", [1, 2, 3, 4, 5, 6]),
      "r_evidence": [
          ("icd/1 - load_exposure_data_1.R lines 18-37 (PERIL_ID), start/0 - functions_load_gross_clymene_exposure.R "
           "perils_parents / ajout_perils_parents / perils_enfants / ajout_perils_enfants",
@@ -165,6 +165,8 @@ PHASES = [
           "and 829 (industrial sites report), exposure_reporting_city lines 836-911 (nearest city of each site)",
           "tc/exposure/reports.py, tc/exposure/run.py (import_reports/), WORLD_CITIES of referentials.xlsx",
           "IMP-014, IMP-015, BEN-006, RFD-001"),
+         ("run_import.R: the 26 import cases of the R test campaigns (R reference, cases/ and exposure/)",
+          "python main.py <inputs> <outputs> import [mapping=yes] (tc.run.orchestration.run)", "IMP-016"),
      ]},
     {"id": 3, "name": "Vulnerability", "branch": "phase-3-vulnerability", "scope": "Distances, blast, damage "
      "curves, TNT charges.", "python": [], "tests": [], "r_evidence": []},
