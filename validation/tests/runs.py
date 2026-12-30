@@ -1,7 +1,8 @@
-"""Run folders written for the tests of the chaining: an import or ELT run as the steps will leave it.
+"""Run folders written for the tests of the inputs and of the chaining: an import or ELT run as the steps leave it.
 
-The import (phase 2) and the ELT (phase 4) are not migrated yet: these folders hold the run_info.json the
-steps will write (tc/run/run_info.py), with the outputs the next runs read.
+These folders hold only the run_info.json the steps write (tc/run/run_info.py), with the outputs the next runs read,
+not the exposure nor the ELT files: a test of the inputs that starts a run on them replaces its step with
+completed_step (the inputs are read and checked before the step).
 """
 
 from datetime import datetime
@@ -44,3 +45,8 @@ def write_elt_run(folder, **outputs):
 
 def write_import_run(folder):
     return write_run(folder, "import")
+
+
+def completed_step(settings, run_dir, log, mapping_done=False):
+    """A step that completes without computing anything (for orchestration.STEPS in the tests of the inputs)."""
+    return 0

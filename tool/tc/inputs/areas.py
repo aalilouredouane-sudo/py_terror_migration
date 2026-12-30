@@ -32,7 +32,7 @@ Checks (every problem is added to the IssueLog; the run stops before the calcula
     CHK-AREA-COORD        a coordinate is empty, not a number or out of range; a box is not two rows min <= max
     CHK-AREA-POINT        a box is a single point (widened to an industrial site square), or an industrial
                           box is reduced to its centre (warning)
-    CHK-AREA-DUPLICATE    the same point twice in a map (warning; Terrorism: error when the two rows differ)
+    CHK-AREA-DUPLICATE    the same point twice in a map, equal to 5 decimals (error, every peril)
     CHK-AREA-PROFILE      a profile is empty or not in AREA_PROFILES (warning: TNT floor 0, as Neutral)
     CHK-AREA-WEIGHT       Terrorism: a WEIGHT is neither empty, a number >= 0 nor well-formed target tags;
                           numbers and tags mixed in one map
@@ -307,14 +307,10 @@ def _read_map(name, path, table, decimal, terrorism, known_profiles, known_targe
     repeated = rounded.duplicated(["LAT", "LON"], keep=False)
     if repeated.any():
         lines = [index + 2 for index in points.index[repeated]]
-        differing = rounded[repeated].drop_duplicates().duplicated(["LAT", "LON"]).any()
-        if differing and terrorism:
-            log.error("CHK-AREA-DUPLICATE", "the same point is given twice with a different PROFILE or WEIGHT: R "
-                      "keeps both rows, so the point is drawn as two epicentres", path.name, _lines(lines),
-                      hint="keep one row per point (points equal to 5 decimals are the same point)")
-        else:
-            log.warning("CHK-AREA-DUPLICATE", "the same point is given twice: it is modelled once",
-                        path.name, _lines(lines), hint="keep one row per point")
+        log.error("CHK-AREA-DUPLICATE", "the same point is given twice (equal to 5 decimals): a map has one row per "
+                  "point (the R tool draws such a point twice, or stops on a map of fewer than 12 points, R tool "
+                  "KNOWN_ISSUES ELT-12)", path.name, _lines(lines),
+                  hint="keep one row per point (points equal to 5 decimals are the same point)")
 
     if not terrorism:                  # conflagration: the ELT sets WEIGHT and PROFILE itself
         area.weight_kind = "empty"
