@@ -194,9 +194,9 @@ weights per RunID; one column per area.
 | CHK-FREQ-VALUE | error | mean or var is not a number >= 0, the mean is 0, or var is 0 with a mean that is not a whole number. | Give the mean and variance of the number of events per year. |
 | CHK-FREQ-LAW | warning | var 0: the same number of events every year; or var below the mean: a Poisson law of that mean is used, the variance is not. | Check the variance. |
 | CHK-SEV-LAYOUT | error | A severity file is not two rows (uniform, then GPD) with the expected columns. | Use the layout of the template. |
-| CHK-SEV-VALUE | error | A parameter is not a number, the weights are not >= 0 summing to 1, the uniform min is above its max, beta <= 0, or the cap is not above mu. | Correct the parameters of the law. |
+| CHK-SEV-VALUE | error | A parameter is not a number, the weights are not >= 0 summing to 1, the uniform min is above its max, beta <= 0, xi = 0 (R gives NaN charges), or the cap is not above mu. | Correct the parameters of the law. |
 | CHK-SEV-JOIN | warning | The uniform part does not end at mu, where the GPD starts. | End the uniform part at mu. |
-| CHK-SEV-FLOOR | error | The severity floor (sheet YELT) is at or above the largest TNT charge of a severity type. | Lower the floor or raise the cap. |
+| CHK-SEV-FLOOR | error | The severity floor (sheet YELT) is at or above the largest TNT charge of a severity type: the cap, or the bound mu + beta / \|xi\| of the GPD when xi < 0 and lower. | Lower the floor, or raise the cap (or the bound of the GPD). |
 
 ## Clymene STEC LoB mapping
 
