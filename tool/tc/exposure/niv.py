@@ -95,8 +95,13 @@ def site_coverages(sites):
         ContractFrac=pl.col("LOSS_FGU") / pl.col("LOSS_FGU").sum().over("ContractId"))
 
 
-def contract_net_loss(portfolio, coverages):
-    """R get_NL2 (with get_NL1): net loss of each contract for the losses of coverages, (ContractId, LayerId, NL)."""
+def contract_net_loss(portfolio, coverages, event=None):
+    """R get_NL2 (with get_NL1): net loss of each contract for the losses of coverages, (ContractId, LayerId, NL).
+
+    event: name of a column of coverages that tells several sets of losses apart (the events of the ELT, each one
+    R's PTF3 of computeLoss): every step is then done for each event, and the result has that column first. The
+    conditions (constraints, facultatives, layers) are the same for every event."""
+    ev = [event] if event else []
     site_deduct = _melt(portfolio["SITE_CONSTRAINT"], "SiteId", DEDUCT_CODES, "Deductible", keep_missing=True)
     site_limit = _melt(portfolio["SITE_CONSTRAINT"], "SiteId", SITE_LIMIT_CODES, "Limit", keep_missing=False)
     layer_deduct = _melt(portfolio["LAYER_CONSTRAINT"], "LayerId", DEDUCT_CODES, "Deductible", keep_missing=False)
@@ -105,68 +110,69 @@ def contract_net_loss(portfolio, coverages):
 
     lossy = coverages.filter(pl.col("LOSS_FGU") > 0)
     # site: each coverage, then B+C (4) and I, then the site (0)
-    gl = _join(_join(lossy.select(*keys, "LOSS_FGU"), site_limit, on=keys), site_deduct, on=keys)
-    gl = gl.select(*keys, GL=_net("LOSS_FGU")).filter(pl.col("GL") > 0)
+    gl = _join(_join(lossy.select(*ev, *keys, "LOSS_FGU"), site_limit, on=keys), site_deduct, on=keys)
+    gl = gl.select(*ev, *keys, GL=_net("LOSS_FGU")).filter(pl.col("GL") > 0)
     gl = gl.with_columns(Coverage=pl.when(pl.col("Coverage") != 3).then(4).otherwise(pl.col("Coverage")))
-    gl = gl.group_by(["Coverage", "SiteId"], maintain_order=True).agg(pl.col("GL").sum())
+    gl = gl.group_by([*ev, "Coverage", "SiteId"], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, site_limit.filter(pl.col("Coverage") == 4), on=keys),
                site_deduct.filter(pl.col("Coverage") == 4), on=keys)
-    gl = gl.select("SiteId", GL=_net("GL")).filter(pl.col("GL") > 0)
-    gl = gl.group_by("SiteId", maintain_order=True).agg(pl.col("GL").sum())
+    gl = gl.select(*ev, "SiteId", GL=_net("GL")).filter(pl.col("GL") > 0)
+    gl = gl.group_by([*ev, "SiteId"], maintain_order=True).agg(pl.col("GL").sum())
     # the site limit merged by SiteId gives the Coverage (0, or missing without limit): the site deductible is
     # then merged on (SiteId, Coverage), so a site without site limit has no site deductible (IMP-26)
     gl = _join(gl, site_limit.filter(pl.col("Coverage") == 0), on="SiteId")
     gl = _join(gl, site_deduct.filter(pl.col("Coverage") == 0), on=keys)
-    site_gl = gl.select("SiteId", GL=_net("GL")).filter(pl.col("GL") > 0)
+    site_gl = gl.select(*ev, "SiteId", GL=_net("GL")).filter(pl.col("GL") > 0)
 
     # site facultatives
     cession = _join(site_gl, portfolio["SITE_FAC"].select("SiteId", "Share", "LayerAmount", "XsPoint"), on="SiteId")
-    cession = cession.select("SiteId", Cession=_cession("GL")).group_by("SiteId", maintain_order=True).agg(
-        CessionSite=pl.col("Cession").sum())
-    site_gl = _join(site_gl, cession, on="SiteId").select(
-        "SiteId", GL=r_pmax(pl.lit(0.0), pl.col("GL") - pl.col("CessionSite"))).filter(pl.col("GL") > 0)
+    cession = cession.select(*ev, "SiteId", Cession=_cession("GL")).group_by(
+        [*ev, "SiteId"], maintain_order=True).agg(CessionSite=pl.col("Cession").sum())
+    site_gl = _join(site_gl, cession, on=[*ev, "SiteId"]).select(
+        *ev, "SiteId", GL=r_pmax(pl.lit(0.0), pl.col("GL") - pl.col("CessionSite"))).filter(pl.col("GL") > 0)
 
     # back to the coverages, in proportion of their loss
-    fraction = lossy.select(*keys, fraction=pl.col("LOSS_FGU") / pl.col("LOSS_FGU").sum().over("SiteId"))
-    coverage_gl = _join(site_gl, fraction, on="SiteId").select(
-        *keys, GL=pl.col("fraction") * pl.col("GL")).unique(maintain_order=True)
+    fraction = lossy.select(*ev, *keys,
+                            fraction=pl.col("LOSS_FGU") / pl.col("LOSS_FGU").sum().over([*ev, "SiteId"]))
+    coverage_gl = _join(site_gl, fraction, on=[*ev, "SiteId"]).select(
+        *ev, *keys, GL=pl.col("fraction") * pl.col("GL")).unique(maintain_order=True)
 
     # contract of the site (first row of the site in coverages), first layer of the contract (IMP-27)
-    first_contract = coverages.select("SiteId", "ContractId").unique(subset="SiteId", keep="first",
-                                                                     maintain_order=True)
+    first_contract = coverages.select(*ev, "SiteId", "ContractId").unique(subset=[*ev, "SiteId"], keep="first",
+                                                                          maintain_order=True)
     first_layer = portfolio["LAYER"].select(pl.col("ContractId"), pl.col("Id").alias("LayerId")).unique(
         subset="ContractId", keep="first", maintain_order=True)
-    coverage_gl = _join(_join(coverage_gl, first_contract, on="SiteId"), first_layer, on="ContractId")
+    coverage_gl = _join(_join(coverage_gl, first_contract, on=[*ev, "SiteId"]), first_layer, on="ContractId")
 
     # layer: each coverage, then B+C (4) and I (3, without deductible and limit), then the layer (0)
     layer_keys = ["LayerId", "Coverage"]
-    gl = coverage_gl.group_by(["ContractId", "LayerId", "Coverage"], maintain_order=True).agg(pl.col("GL").sum())
+    gl = coverage_gl.group_by([*ev, "ContractId", "LayerId", "Coverage"], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(gl, portfolio["LAYER"].select(pl.col("Id").alias("LayerId"), "ContractId"),
                on=["LayerId", "ContractId"])
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
-    gl = gl.select(*layer_keys, GL=_net("GL"))
+    gl = gl.select(*ev, *layer_keys, GL=_net("GL"))
     gl = gl.with_columns(Coverage=pl.when(pl.col("Coverage") == 3).then(3).otherwise(4))
-    gl = gl.group_by(layer_keys, maintain_order=True).agg(pl.col("GL").sum())
+    gl = gl.group_by([*ev, *layer_keys], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
     gl = gl.with_columns(Deductible=pl.when(pl.col("Coverage") == 3).then(0.0).otherwise(pl.col("Deductible")),
                          Limit=pl.when(pl.col("Coverage") == 3).then(INF).otherwise(pl.col("Limit")))
-    gl = gl.select("LayerId", GL=_net("GL")).with_columns(Coverage=pl.lit(0, dtype=pl.Int64))
-    gl = gl.group_by(layer_keys, maintain_order=True).agg(pl.col("GL").sum())
+    gl = gl.select(*ev, "LayerId", GL=_net("GL")).with_columns(Coverage=pl.lit(0, dtype=pl.Int64))
+    gl = gl.group_by([*ev, *layer_keys], maintain_order=True).agg(pl.col("GL").sum())
     gl = _join(_join(gl, layer_deduct, on=layer_keys), layer_limit, on=layer_keys)
-    layer_gl = gl.select("LayerId", GL=_net("GL"))
+    layer_gl = gl.select(*ev, "LayerId", GL=_net("GL"))
 
     # layer facultatives, share, XS point and layer amount
     cession = _join(layer_gl, portfolio["LAYER_FAC"].select("LayerId", "Share", "LayerAmount", "XsPoint"),
                     on="LayerId")
-    cession = cession.select("LayerId", Cession=_cession("GL")).group_by("LayerId", maintain_order=True).agg(
-        CessionLayer=pl.col("Cession").sum())
+    cession = cession.select(*ev, "LayerId", Cession=_cession("GL")).group_by(
+        [*ev, "LayerId"], maintain_order=True).agg(CessionLayer=pl.col("Cession").sum())
     layer = portfolio["LAYER"].select(pl.col("Id").alias("LayerId"), "ContractId", "Share", "LayerAmount", "XsPoint")
     nl = _join(layer_gl, layer, on="LayerId", how="inner").select(
-        "ContractId", "LayerId",
+        *ev, "ContractId", "LayerId",
         NL=pl.col("Share") * r_pmin(pl.col("LayerAmount").fill_null(INF),
                                     r_pmax(pl.col("GL") - pl.col("XsPoint").fill_null(0.0), pl.lit(0.0))))
-    nl = _join(nl, cession, on="LayerId", how="inner")
-    return nl.select("ContractId", "LayerId", NL=pl.col("NL") - pl.col("CessionLayer"))
+    nl = _join(nl, cession, on=[*ev, "LayerId"], how="inner")
+    return nl.select(*ev, "ContractId", "LayerId", NL=pl.col("NL") - pl.col("CessionLayer"))
 
 
 def _cession(gl):

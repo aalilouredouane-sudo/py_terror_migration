@@ -19,7 +19,8 @@ from tc.inputs.settings import Settings
 from tc.inputs.supplementation import read_supplementation
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import IDENTITY, MAPPED_LOB, elt_outputs, write_run
+from tests import elt_cases
+from tests.runs import IDENTITY, MAPPED_LOB, completed_step, elt_outputs, write_run
 from tests.test_areas import ALLOCATION_OK, GENEVA_MAP, MAPPING_OK
 
 ELT_BASE_COLUMNS = ("LAT", "LON", "TNT", "WEIGHT", "PROFILE", "NIV_AXA", "NIV_200", "NIV_1000")
@@ -64,8 +65,9 @@ class ChainingTest(TraceableTestCase):
         self._tmp.cleanup()
         super().tearDown()
 
-    def inputs(self, name, values, areas=None, hazard=True, mapping=MAPPING_OK):
-        """Input folder with parameters.xlsx and the files of a YELT or ELT run."""
+    def inputs(self, name, values, areas=None, hazard=True, mapping=MAPPING_OK, general=None):
+        """Input folder with parameters.xlsx and the files of a YELT or ELT run (sheet General: entity AXA_GIE,
+        Terrorism, or general)."""
         inputs = self.root / name
         (inputs / "areas").mkdir(parents=True)
         for file_name, text in (areas or {}).items():
@@ -76,7 +78,7 @@ class ChainingTest(TraceableTestCase):
             (inputs / "hazard" / "MM_X_Severity_Terror.csv").write_text(SEVERITY, encoding="utf-8")
         (inputs / "Clymene_LoB.csv").write_text(mapping, encoding="utf-8")
         build_parameters_workbook(inputs / PARAMETERS_FILE, values={
-            "General": {"entity": "AXA_GIE", "peril": "Terrorism"}, **values})
+            "General": general or {"entity": "AXA_GIE", "peril": "Terrorism"}, **values})
         return inputs
 
     def run_errors(self, inputs, run_type, run_dir, steps=None):
@@ -94,8 +96,8 @@ class ChainingTest(TraceableTestCase):
             completed, what it wrote) without guessing from file names as R does (YELT-26), and must find the
             inputs it used (the YELT takes the areas of the ELT run when its area folder is empty).
         Source: tc/run/run_info.py, tc/run/orchestration.py.
-        Expected: an ELT run (step not available) writes run_info.json with type elt, status not_available,
-            exit code 3, the identity of parameters.xlsx; inputs_snapshot/ holds parameters.xlsx and the files
+        Expected: an ELT run (its step replaced by one that completes: the import run is a stub without exposure)
+            writes run_info.json with type elt, status completed, exit code 0, the identity of parameters.xlsx; inputs_snapshot/ holds parameters.xlsx and the files
             of the area folder; an import run does not copy its o-file folder; a run with input errors has the
             status input_errors; a run whose input folder has no parameters.xlsx still writes run_info.json.
         """
@@ -103,12 +105,11 @@ class ChainingTest(TraceableTestCase):
         inputs = self.inputs("elt_inputs", {"ELT": {"import_run": str(self.root / "import_run"),
                                                     "area_folder": "areas"}}, areas={"Geneva.csv": GENEVA_MAP})
         run_dir = self.root / "elt_run"
-        exit_code, errors = self.run_errors(inputs, "elt", run_dir)
+        exit_code, errors = self.run_errors(inputs, "elt", run_dir, {"elt": completed_step})
         info = read_run_info(run_dir)
-        self.check_equal("ELT run: exit code and errors", (exit_code, errors),
-                         (orchestration.EXIT_NOT_AVAILABLE, set()))
+        self.check_equal("ELT run: exit code and errors", (exit_code, errors), (orchestration.EXIT_DONE, set()))
         self.check_equal("ELT run: type, status, exit code", (info["run_type"], info["status"], info["exit_code"]),
-                         ("elt", "not_available", 3))
+                         ("elt", "completed", 0))
         self.check_equal("ELT run: identity", info["identity"], IDENTITY)
         self.check_equal("ELT run: snapshot of the area folder", info["snapshot"],
                          {"ELT.area_folder": f"{SNAPSHOT_DIR}/ELT/area_folder"})
@@ -224,43 +225,51 @@ class ChainingTest(TraceableTestCase):
     def test_yelt_run_chained_to_elt_run(self):
         """[CHN-004] A YELT run reads the ELT run it is given, and its areas when its area folder is empty
 
-        Purpose: the chaining end to end: an ELT run made by the tool (step replaced by a test step that
-            completes and records its ELTs, phase 4 not migrated yet), then YELT runs pointing to it.
-        Source: tc/run/orchestration.py, tc/inputs/run_inputs.py, tc/inputs/chaining.py.
-        Expected: YELT with its own area folder: exit 3, no input error; YELT with an empty area folder: reads
-            the allocation of the copy kept by the ELT run, exit 3, no input error; ELT run without the area
-            Zurich of the allocation: exit 1, CHK-CHAIN-AREA; ELT run without its copy of the area folder and
-            an empty YELT area folder: CHK-CHAIN-AREAS; mapping without the ELT LoB: CHK-MAP-UNKNOWN and
-            CHK-MAP-MISSING; ELT run stopped: CHK-CHAIN-STATUS.
+        Purpose: the chaining end to end: an import run and an ELT run made by the tool, then YELT runs pointing
+            to the ELT run.
+        Source: tc/run/orchestration.py, tc/inputs/run_inputs.py, tc/inputs/chaining.py; the import run of the
+            tool for the import case IMP-01 of the R reference (tests/elt_cases.py), ELT runs of the tool on two
+            small maps (Geneva and Zurich, then Geneva alone); a Clymene mapping of the LoBs the ELT run records.
+        Expected: the ELT runs complete (exit 0) and record their areas; YELT with its own area folder: exit 3,
+            no input error; YELT with an empty area folder: reads the allocation of the copy kept by the ELT run,
+            exit 3, no input error; ELT run without the area Zurich of the allocation: exit 1, CHK-CHAIN-AREA; ELT
+            run without its copy of the area folder and an empty YELT area folder: CHK-CHAIN-AREAS; mapping
+            without one of the ELT LoBs: CHK-MAP-UNKNOWN and CHK-MAP-MISSING; ELT run stopped: CHK-CHAIN-STATUS.
         """
-        write_run(self.root / "import_run", "import")
-        elt_inputs = self.inputs("elt_inputs", {"ELT": {"import_run": str(self.root / "import_run"),
-                                                        "area_folder": "areas"}},
-                                 areas={"Geneva.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP, "YELT_areas_allocation.csv":
-                                        ALLOCATION_OK}, hazard=False)
-
-        def elt_step(areas):
-            def step(settings, run_dir, log, mapping_done):
-                settings.outputs.update(elt_outputs(areas=areas))
-                return orchestration.EXIT_DONE
-            return step
-
+        if not elt_cases.elt_cases():
+            self.skipTest("R reference not built")
+        import_run = elt_cases.python_import("IMP-01")
+        identity = json.loads((import_run / RUN_INFO_FILE).read_text(encoding="utf-8"))["identity"]
+        general = {key: value for key, value in identity.items() if value is not None}
+        elt_values = {"ELT": {"import_run": str(import_run), "area_folder": "areas", "threads": 1}}
+        elt_inputs = self.inputs("elt_inputs", elt_values, areas={
+            "Geneva.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP, "YELT_areas_allocation.csv": ALLOCATION_OK},
+            hazard=False, general=general)
+        geneva_inputs = self.inputs("geneva_inputs", elt_values, areas={"Geneva.csv": GENEVA_MAP}, hazard=False,
+                                    general=general)
         elt_full, elt_geneva = self.root / "elt_full", self.root / "elt_geneva"
-        self.check_equal("ELT run completed", self.run_errors(elt_inputs, "elt", elt_full,
-                                                              {"elt": elt_step(("Geneva", "Zurich"))}),
+        self.check_equal("ELT run completed", self.run_errors(elt_inputs, "elt", elt_full),
                          (orchestration.EXIT_DONE, set()))
-        self.run_errors(elt_inputs, "elt", elt_geneva, {"elt": elt_step(("Geneva",))})
-        no_copy = write_run(self.root / "elt_no_copy", "elt", elt_outputs())
-        stopped = write_run(self.root / "elt_stopped", "elt", exit_code=1)
+        self.check_equal("ELT run of Geneva completed", self.run_errors(geneva_inputs, "elt", elt_geneva),
+                         (orchestration.EXIT_DONE, set()))
+        recorded = read_run_info(elt_full)["outputs"]["areas"]
+        self.check_equal("ELT run: areas recorded", sorted(recorded), ["Geneva", "Zurich"])
+        lobs = recorded["Geneva"]["lobs"]
+        header = "LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n"
+        mapping = header + "".join(f"GS,Property,{general['entity']},AGENT,BU,LOB_{n},{lob}\n"
+                                   for n, lob in enumerate(lobs, start=1))
+        no_copy = write_run(self.root / "elt_no_copy", "elt", elt_outputs(lobs=lobs), identity=identity)
+        stopped = write_run(self.root / "elt_stopped", "elt", exit_code=1, identity=identity)
 
-        def yelt(name, elt_run, area_folder="areas", mapping=MAPPING_OK):
+        def yelt(name, elt_run, area_folder="areas", mapping=mapping):
             values = {"YELT": {"elt_run": str(elt_run), "hazard_folder": "hazard", "clymene_mapping_file":
                                "Clymene_LoB.csv", "weighting": "Equiprobable"}}
             if area_folder:
                 values["YELT"]["area_folder"] = area_folder
-            return self.inputs(name, values, areas={"YELT_areas_allocation.csv": ALLOCATION_OK}, mapping=mapping)
+            return self.inputs(name, values, areas={"YELT_areas_allocation.csv": ALLOCATION_OK}, mapping=mapping,
+                               general=general)
 
-        other_mapping = MAPPING_OK.replace(MAPPED_LOB, "Property_OTHER")
+        other_mapping = mapping.replace(f",{lobs[0]}\n", ",Property_OTHER\n")
         cases = (
             ("own area folder", yelt("y1", elt_full), orchestration.EXIT_NOT_AVAILABLE, set()),
             ("empty area folder: areas of the ELT run", yelt("y2", elt_full, area_folder=None),

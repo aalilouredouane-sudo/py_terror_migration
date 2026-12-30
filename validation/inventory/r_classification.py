@@ -117,7 +117,7 @@ SECTIONS = {
         (1, 70, "command line, parameter file, checks, output folder, log", replaced(1),
          "main.py, tc/inputs/parameters.py, tc/run/orchestration.py", "parameters.xlsx (sheet ELT)"),
         (71, 152, "global variables of the Shiny server, sourcing of the ELT scripts", replaced(4),
-         "tc/elt/run.py", "id_run = Central, AOC = No: the only path migrated"),
+         "tc/elt/run.py", "id_run = Central, AOC = No: the only path migrated; ELT-005, ELT-006"),
     ],
     "run_yelt.R": [
         (1, 149, "command line, parameter file, checks, supplementation choices, output folder, log",
@@ -208,29 +208,34 @@ SECTIONS = {
     ],
     "elt/2 - retreatement_elt_first.R": [
         (1, 69, "exposure loaded from the import (RData), referential, structure and geocoding mapping",
-         planned(4), "tc/elt/inputs.py", "Parquet read by columns (section 3.1 of the plan)"),
+         replaced(4), "tc/elt/exposure.py (read_exposure, prepare_sites)",
+         "exposure/ of the import run (Parquet) read by columns instead of the RData; ELT-001"),
         (70, 257, "areas of the AoC steps (old and new maps)", DECISION, "-", AOC),
         (258, 293, "areas read (one CSV per area), copied to the outputs", migrated(1),
          "tc/inputs/areas.py, tc/run/run_info.py (inputs snapshot)", "ARE-001 to ARE-005"),
     ],
     "elt/2 - vulnerability_property.R": [
-        (1, 17, "macro LoBs not modelled removed (e.g. motor)", planned(4), "tc/elt/inputs.py", "IMP-13"),
+        (1, 17, "macro LoBs not modelled removed (e.g. motor)", migrated(4), "tc/elt/exposure.py (prepare_sites)",
+         "LoB flag read by its name (RFD-002); ELT-001"),
         (18, 22, "structure lists of the terrorism damage curves (RData)", replaced(1),
          "tc/inputs/referentials.py", "list_struct_TE.RData becomes a table"),
         (23, 34, "modelled exposure summary, written for the AoC steps only", DECISION, "-",
          AOC + "; the standard run never writes it"),
         (35, 50, "multisite and badly geocoded sites left out, exposure restricted, impact distances, segments",
-         planned(4), "tc/elt/inputs.py", ""),
+         migrated(4), "tc/elt/exposure.py (prepare_sites, restrict_tables, loss_columns)", "ELT-001"),
         (51, 954, "grids and exposed sites of the AoC steps (8 copies of the same code)", DECISION, "-", AOC),
         (955, 1104, "area grids (map points or square grid, industrial square), exposed sites per area "
-                    "(rectangle widened by the impact distance)", planned(4), "tc/elt/grid.py, tc/elt/exposure.py",
-         "same filter as R + distance control on all sites (plan 3.2)"),
+                    "(rectangle widened by the impact distance)", migrated(4), "tc/elt/grid.py",
+         "same grids and sites as R (ELT-002); swapped sides of the boxes reproduced (KNOWN_ISSUES ELT-06, "
+         "CHK-ELT-GRID); distance control on the sites left out (ELT-13, CHK-ELT-REACH)"),
         (1105, 1121, "ELT output folders (Central and AoC)", replaced(4), "tc/common/layout.py", "Central only"),
-        (1122, 1137, "number of cores, memory listing, data.table threads", replaced(4), "tc/elt/parallel.py",
-         "list_obj_sizes is a debug trace"),
+        (1122, 1137, "number of cores, memory listing, data.table threads", replaced(4),
+         "tc/elt/losses.py (cores, EventEngine)", "processes instead of a PSOCK cluster; list_obj_sizes is a debug "
+         "trace"),
         (1138, 1329, "per area: batches of grid points, losses computed in parallel (temporary CSV files, merged), "
-                     "ELT written", planned(4), "tc/elt/losses.py, tc/elt/parallel.py",
-         "no temporary CSV: results gathered in memory in a fixed order"),
+                     "ELT written", replaced(4), "tc/elt/losses.py, tc/elt/table.py, tc/elt/run.py",
+         "no temporary CSV: results gathered in memory in a fixed order, rounded to 15 digits as R; ELT-003 to "
+         "ELT-006, BEN-007"),
     ],
     "yelt/3 - retreatement_yelt_first.R": [
         (1, 15, "Clymene referential; terrorism frequency correlation matrix", migrated(1), "tc/inputs/referentials.py",
@@ -448,28 +453,32 @@ FUNCTIONS = {
     ("start/0 - functions_vulnerability.R", "surpressionFromDistanceReduite"): (
         migrated(3), "tc/vulnerability/blast.py (overpressure, overpressure_profile)",
         "overpressure (Lannoy); jump at z = 3 kept (KNOWN_ISSUES ELT-07); VUL-002"),
-    ("start/0 - functions_vulnerability.R", "gridSpatial"): (planned(4), "tc/elt/grid.py", "square grid of an area"),
+    ("start/0 - functions_vulnerability.R", "gridSpatial"): (
+        migrated(4), "tc/elt/grid.py (raster_points)", "square grid of an area, raster 3.0.12 to 1e-12; ELT-002"),
     ("start/0 - functions_vulnerability.R", "rasterSpatial"): (DEAD, "-", ""),
     ("start/0 - functions_vulnerability.R", "hardened_structure_vulnerability"): (
         migrated(3), "tc/vulnerability/curves.py (hardened)",
         "conflagration curves (TODO-DOC: post-migration review); VUL-004"),
     ("start/0 - functions_vulnerability.R", "office_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (office)", "VUL-004"),
     ("start/0 - functions_vulnerability.R", "domestic_vulnerability"): (migrated(3), "tc/vulnerability/curves.py (domestic)", "VUL-004"),
-    ("start/0 - functions_vulnerability.R", "get_batch"): (replaced(4), "tc/elt/parallel.py", "batches of grid points"),
+    ("start/0 - functions_vulnerability.R", "get_batch"): (
+        replaced(4), "tc/elt/losses.py (_chunks)", "chunks of grid points sized by memory"),
     ("start/0 - functions_vulnerability.R", "stochLossCalculation"): (
-        planned(4), "tc/elt/losses.py", "losses per point x TNT x LoB; its curves (lines 262, 284-318), radius, "
+        migrated(4), "tc/elt/losses.py (chunk_losses)", "losses per point x TNT x LoB (ELT-003, ELT-006); its "
+        "curves (lines 262, 284-318), radius, "
         "search box and damage ratio lookup (lines 322-326, 352-384) migrated in phase 3: tc/vulnerability/curves.py, "
         "geodesy.search_box, VUL-004"),
     ("start/0 - functions_vulnerability.R", "restrict_exposure"): (
-        planned(4), "tc/elt/exposure.py", "keeps the financial tables of the sites of an area (ELT only); empties "
-        "CONTRACT_SITE_CONSTRAINT (PTF2$Contract, R tool KNOWN_ISSUES IMP-23)"),
+        migrated(4), "tc/elt/exposure.py (restrict_tables), tc/elt/losses.py (area_exposure)",
+        "keeps the financial tables of the sites of an area (ELT only); empties CONTRACT_SITE_CONSTRAINT "
+        "(PTF2$Contract, R tool KNOWN_ISSUES IMP-23), as R; ELT-001, ELT-003"),
     ("start/0 - functions_vulnerability.R", "assess_exposure"): (
         migrated(2), "tc/exposure/reports.py + tc/exposure/industrial.py",
         "exposure summary AND extraction of the industrial sites (Seveso 2) with their areas: split in two. "
         "Summary: tc/exposure/reports.py (IMP-014, BEN-006); industrial sites, areas, default selection and "
         "their Excel report: tc/exposure/industrial.py, reports.py (IMP-012, IMP-013, IMP-015, BEN-005). The maps "
-        "(cities, top 10 / 100 industrial sites) come with the maps of phase 8; the ELT (phase 4) calls the same "
-        "summary on the exposure of each area (modelled_exposure_summary.xlsx)"),
+        "(cities, top 10 / 100 industrial sites) come with the maps of phase 8; the ELT calls the same summary "
+        "only in the AoC steps (elt/2 - vulnerability_property.R lines 23-34, not migrated)"),
     ("start/0 - functions_vulnerability.R", "exposure_reporting_city"): (
         migrated(2), "tc/exposure/reports.py (city_names, nearest_cities)",
         "nearest city of world.cities (package maps, now the sheet WORLD_CITIES of referentials.xlsx) with "
@@ -484,9 +493,13 @@ FUNCTIONS = {
         migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "allocation to the sites by TIV; reused by the ELT"),
     ("start/0 - functions_vulnerability.R", "get_NIV_loss"): (
         migrated(2), "tc/exposure/niv.py (niv_from_conditions)", "IMP-005, BEN-003"),
-    ("start/0 - functions_vulnerability.R", "computeLoss"): (planned(4), "tc/elt/losses.py", "net loss of the damaged sites"),
-    ("start/0 - functions_vulnerability.R", "computeExpo"): (planned(4), "tc/elt/losses.py", ""),
-    ("start/0 - functions_vulnerability.R", "get_net_loss_by_LOB"): (planned(4), "tc/elt/losses.py", ""),
+    ("start/0 - functions_vulnerability.R", "computeLoss"): (
+        migrated(4), "tc/elt/losses.py (event_losses)", "net loss of the damaged sites per event; ELT-003"),
+    ("start/0 - functions_vulnerability.R", "computeExpo"): (
+        migrated(4), "tc/elt/losses.py (_niv_sums)", "NIV_AXA, NIV_200, NIV_1000 of each point; ELT-005, ELT-006"),
+    ("start/0 - functions_vulnerability.R", "get_net_loss_by_LOB"): (
+        migrated(4), "tc/elt/losses.py (event_losses), tc/exposure/niv.py (contract_net_loss with the event as key)",
+        "ELT-003"),
     ("start/0 - functions_vulnerability.R", "cleanOutliers"): (DEAD, "-", ""),
     ("start/0 - functions_vulnerability.R", "suppress_doublon_AREA"): (
         DECISION, "-", AOC + " (called in the AoC area merge only)"),
@@ -501,7 +514,8 @@ FUNCTIONS = {
 
     # elt/2 - vulnerability_property.R: the 8 copies of sitesExposition
     ("elt/2 - vulnerability_property.R", "sitesExposition"): (
-        planned(4), "tc/elt/exposure.py", "one copy for the Central run (line 1067), 7 for the AoC steps"),
+        migrated(4), "tc/elt/grid.py (exposed_sites)",
+        "one copy for the Central run (line 1067), 7 for the AoC steps (not migrated); ELT-002"),
 
     # yelt/3 - yelt_functions.R
     ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (planned(5), "tc/simulation/allocation.py", ""),

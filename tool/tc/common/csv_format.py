@@ -123,3 +123,44 @@ def read_csv_table(path):
     """
     rows, csv_format = read_csv_rows(path)
     return pd.DataFrame(rows[1:], columns=rows[0], dtype=str), csv_format
+
+
+# ------------------------------------------------------------------------------------------- writing as R
+
+def fwrite_number(value):
+    """A double as data.table fwrite writes it (R tool outputs): at most 15 significant digits, the shorter of the
+    fixed and the scientific notation (the fixed one when they have the same length), an exponent of at least two
+    digits (1e+06, 1e-04, 22000, 0.5, 1960227.77603834); missing (None, NaN) as an empty field."""
+    if value is None or value != value:
+        return ""
+    if value in (float("inf"), float("-inf")):
+        return "Inf" if value > 0 else "-Inf"
+    if value == 0:
+        return "0"
+    mantissa, exponent = f"{value:.14e}".split("e")
+    sign = "-" if mantissa.startswith("-") else ""
+    digits = mantissa.lstrip("-").replace(".", "").rstrip("0") or "0"
+    exponent = int(exponent)
+    # scientific: d[.ddd]e+XX
+    scientific = f"{sign}{digits[0]}{'.' + digits[1:] if len(digits) > 1 else ''}e{'-' if exponent < 0 else '+'}" \
+                 f"{abs(exponent):02d}"
+    # fixed
+    if exponent >= 0:
+        whole = digits[:exponent + 1].ljust(exponent + 1, "0")
+        fraction = digits[exponent + 1:]
+        fixed = f"{sign}{whole}{'.' + fraction if fraction else ''}"
+    else:
+        fixed = f"{sign}0.{'0' * (-exponent - 1)}{digits}"
+    return scientific if len(scientific) < len(fixed) else fixed
+
+
+def fwrite_text(value):
+    """A text as fwrite writes it (quote = "auto"): missing as an empty field, the empty text as "", quoted when it
+    holds the separator, a quote or a line break (quotes doubled)."""
+    if value is None:
+        return ""
+    if value == "":
+        return '""'
+    if any(character in value for character in ',"\n\r'):
+        return '"' + value.replace('"', '""') + '"'
+    return value

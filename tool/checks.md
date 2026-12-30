@@ -20,6 +20,7 @@ wrong; this page says what the check is for.
 | [Industrial site failure](#industrial-site-failure) | import, Conflagration with the industrial site failure |
 | [Area files](#area-files) | ELT; YELT with the predefined weights (Terrorism) |
 | [Terrorism damage curves](#terrorism-damage-curves) | ELT, Terrorism |
+| [ELT calculation](#elt-calculation) | ELT |
 | [Area allocation](#area-allocation) | YELT |
 | [Hazard files](#hazard-files) | YELT |
 | [Clymene STEC LoB mapping](#clymene-stec-lob-mapping) | YELT |
@@ -113,7 +114,7 @@ what it did without a word is kept and reported.
 | CHK-SITEMAP-MISSING | warning | Sites of the exposure missing from the mapping files: left out of the exposure, as the R tool. The message gives their NIV. | Put back the deleted rows. |
 | CHK-SITEMAP-TWICE | warning | A site written more than once in the mapping files: each row is a copy of the site, its exposure counted again, as the R tool. | Keep one row per site. |
 | CHK-SITEMAP-UNKNOWN | warning | Rows of the mapping files whose Id is not in the exposure: ignored. | Use the files of the first pass of this import. |
-| CHK-GEOCODE-LEVEL | warning | Sites whose geocoding level is not in the sheet GEOCODE_RESOLUTION of the referentials (no level 13 or 15), or missing: left out of the exposure, as the R tool. The message gives their TIV and NIV. | Check GeocodeLevelTypeId in Clymene. |
+| CHK-GEOCODE-LEVEL | warning | Sites whose geocoding level is not in the sheet GEOCODE_RESOLUTION of the referentials (no level 13 or 15), or missing: left out of the exposure, as the R tool. The message gives their TIV and NIV. The ELT checks it again (referentials changed after the import). | Check GeocodeLevelTypeId in Clymene; for the ELT, run the import again with the current referentials. |
 
 ## Industrial site failure
 
@@ -138,8 +139,7 @@ lat, PROFILE, WEIGHT).
 | CHK-AREA-POINT | warning | Industrial site failure: the box is a point, or is reduced to its centre, then widened to a square of the site surface, as the R tool does. | Give the site as one point (min = max) to make it explicit. |
 | CHK-AREA-WEIGHT | error | A WEIGHT cannot be read, or numbers and target tags are mixed in one file. | Leave WEIGHT empty, or give numbers >= 0, or target tags (e.g. `_EDU_0.00625_TRA_0.006`), not both. |
 | CHK-AREA-TARGET | warning | A target tag is not in WEIGHT_TARGETS of `referentials.xlsx`: it is ignored. | Use the targets the message lists. |
-| CHK-AREA-DUPLICATE | error | The same point is given twice with another PROFILE or WEIGHT: it would be drawn as two epicentres. | Keep one row per point (equal to 5 decimals). |
-| CHK-AREA-DUPLICATE | warning | The same point is given twice with the same values: it is modelled once. | Keep one row per point. |
+| CHK-AREA-DUPLICATE | error | The same point is given twice in a map (equal to 5 decimals), with the same values or not, for every peril. The R tool draws such a point twice as often, or stops on a map of fewer than 12 points. | Keep one row per point (equal to 5 decimals). |
 | CHK-AREA-PROFILE | warning | A PROFILE is not in AREA_PROFILES: the point is treated as Neutral. | Use the profiles the message lists. |
 | CHK-AREA-CITY | error | Predefined weights: the area is not a city of CITIES, or its region has no weights in WEIGHTS. | Name the area file after its city, complete WEIGHTS, or choose the equiprobable weighting. |
 | CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0. | Give target tags or weights, or choose the equiprobable weighting. |
@@ -152,6 +152,16 @@ The damage ratio of a site by charge, structure type and distance comes from the
 | Code | Level | Meaning | What to do |
 |---|---|---|---|
 | CHK-CURVES-TE | error | A charge of the run has no curve, a structure type (RC, RM, UM, UB, TU, MS, Metal, Wood) has no curve for a charge, its DISTANCE_INDEX are not 1, 2, 3... without gap or repeat, or a DAMAGE_RATIO is missing or out of 0 to 1. | Put back the sheet DAMAGE_CURVES_TE of the `referentials.xlsx` delivered with the tool, or complete the curves the message names. |
+
+## ELT calculation
+
+Found while the ELT is computed, area by area: the run goes on, as the R tool does.
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-ELT-GRID | warning | A box area (two rows min / max) is gridded as the R tool grids it: its sides are measured with the latitude and the longitude swapped, so the number of grid points differs from the one its true sides give. The message gives both. | Give the area as a map of points (V1, lon, lat, PROFILE, WEIGHT) to choose its grid points. |
+| CHK-ELT-NO-SITE | warning | No site of the exposure is near the area: its ELT has only zero losses. | Check the coordinates of the area (latitude and longitude in decimal degrees) and that the import run is the one of the entity. |
+| CHK-ELT-REACH | warning | Sites outside the area widened by the impact radius are within reach of the largest charge from a grid point: as the R tool, they are left out of the ELT of the area. The message gives their number, NIV and first ids. | Report it to the model owner: the area is widened as the R tool widens it. |
 
 ## Area allocation
 

@@ -4,6 +4,7 @@ import csv
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from paths import PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR, WARNING, IssueLog
@@ -15,7 +16,7 @@ from tc.inputs.referentials import REFERENTIALS_FILE, read_referentials
 from tc.inputs.run_inputs import _referential_lists
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import write_elt_run, write_import_run
+from tests.runs import completed_step, write_elt_run, write_import_run
 
 # Area folders of the R test inputs read by R and by the tool (ARE-001): every layout met in the tests.
 PARITY_FOLDERS = (
@@ -193,7 +194,9 @@ class AreasTest(TraceableTestCase):
             rounded to 5 decimals, yelt/3 - yelt_generation.R lines 160-180 (target tags parsed with
             strsplit "_"), AREA_PROFILES and WEIGHT_TARGETS of referentials.xlsx.
         Expected: the valid map, the map with upper-case columns, the box and the industrial point give no
-            issue; each wrong file gives exactly its check with its severity (table in the test).
+            issue; each wrong file gives exactly its check with its severity (table in the test); the same point
+            twice (equal to 5 decimals) is an error for every peril, with the same values or not (a map has one
+            row per point, decided 2026-12-29).
         """
         valid = (
             ("map with target tags", GENEVA_MAP, {}),
@@ -221,7 +224,9 @@ class AreasTest(TraceableTestCase):
             ("industrial box", '"",LAT,lon\nmin,46.1,6.0\nmax,46.3,6.3\n', {"industrial": True, "terrorism": False},
              "CHK-AREA-POINT", WARNING),
             ("same point twice, same row", "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Neutral,\n2,6.1,46.2,Neutral,\n", {},
-             "CHK-AREA-DUPLICATE", WARNING),
+             "CHK-AREA-DUPLICATE", ERROR),
+            ("gas leak map, same point twice", "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,,\n2,6.1,46.2,,\n",
+             {"terrorism": False}, "CHK-AREA-DUPLICATE", ERROR),
             ("same point twice (5 decimals), other weight", "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Neutral,\n"
              "2,6.100001,46.2,Neutral,_EDU_1\n", {}, "CHK-AREA-DUPLICATE", ERROR),
             ("unknown profile", "V1,lon,lat,PROFILE,WEIGHT\n1,6.1,46.2,Highrisk,\n", {}, "CHK-AREA-PROFILE", WARNING),
@@ -340,7 +345,8 @@ class AreasTest(TraceableTestCase):
         Expected: elt with a map without point number column: exit 1, CHK-AREA-COLUMNS in input_checks.csv;
             yelt with weights summing to 0.6: exit 1, CHK-ALLOC-SUM; yelt Terrorism with the predefined
             weights and an area that is not a city: exit 1, CHK-AREA-CITY; elt and yelt with valid areas:
-            no input error, exit 3 (step not available yet).
+            no input error (the ELT step replaced by one that completes, exit 0: the import run is a stub without
+            exposure; the YELT not available yet, exit 3).
         """
         cases = (
             ("elt", {"Geneva.csv": "lon,lat,PROFILE,WEIGHT\n6.1,46.2,Neutral,\n"}, "Equiprobable",
@@ -350,7 +356,7 @@ class AreasTest(TraceableTestCase):
             ("yelt", {"AreaOne.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP,
                       ALLOCATION_FILE: ALLOCATION_OK.replace("Geneva", "AreaOne")}, "Predefined weights",
              orchestration.EXIT_INPUT_ERRORS, {"CHK-AREA-CITY", "CHK-CHAIN-AREA"}),
-            ("elt", {"Geneva.csv": GENEVA_MAP}, "Equiprobable", orchestration.EXIT_NOT_AVAILABLE, set()),
+            ("elt", {"Geneva.csv": GENEVA_MAP}, "Equiprobable", orchestration.EXIT_DONE, set()),
             ("yelt", {"Geneva.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP, ALLOCATION_FILE: ALLOCATION_OK},
              "Predefined weights", orchestration.EXIT_NOT_AVAILABLE, set()),
         )
@@ -377,7 +383,8 @@ class AreasTest(TraceableTestCase):
                          "clymene_mapping_file": "Clymene_LoB.csv", "weighting": weighting},
             })
             run_dir = self.root / f"run_{number}"
-            exit_code = orchestration.run(inputs, self.root, run_type, run_dir=run_dir)
+            with mock.patch.dict(orchestration.STEPS, {"elt": completed_step}):
+                exit_code = orchestration.run(inputs, self.root, run_type, run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)
                       if row["severity"] == ERROR and row["code"] != "RUN-NOT-AVAILABLE"}

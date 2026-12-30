@@ -195,9 +195,35 @@ PHASES = [
           "tc/vulnerability/tables.py vulnerability_tables (built once per run, CHK-CURVES-TE), "
           "tc/inputs/run_inputs.py (ELT run)", "VUL-005"),
      ]},
-    {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "Area grids, exposed sites, losses per point and "
-     "TNT, three perils. Chaining: a real ELT run records outputs.areas {area: {file, lobs, largest_tnt}} in "
-     "run_info.json; CHN-004 run on a real ELT step instead of the test step.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 4, "name": "ELT", "branch": "phase-4-elt", "scope": "ELT run (python main.py <inputs> <outputs> elt): "
+     "exposure of the import run prepared as R, area grids and exposed sites, NIV and net losses of every grid point "
+     "and TNT charge in parallel processes, ELT files written as R (fwrite format), three perils. Chaining: the ELT "
+     "run records outputs.areas {area: {file, lobs, largest_tnt}} in run_info.json; CHN-004 runs on a real import "
+     "and ELT run.",
+     "python": ["tc/elt/exposure.py", "tc/elt/grid.py", "tc/elt/losses.py", "tc/elt/table.py", "tc/elt/run.py",
+                "tc/exposure/niv.py (contract_net_loss with the event as key)",
+                "tc/common/csv_format.py (fwrite_number, fwrite_text)", "tc/run/orchestration.py (elt step)",
+                "validation/parity/dump_r_elt.R", "validation/parity/dump_r_events.R",
+                "validation/parity/dump_r_fwrite.R", "validation/parity/run_tool_elt.py",
+                "validation/tests/elt_cases.py"],
+     "tests": _ids("ELT", [1, 2, 3, 4, 5, 6]) + _ids("BEN", [7]),
+     "r_evidence": [
+         ("elt/2 - retreatement_elt_first.R lines 1-69, elt/2 - vulnerability_property.R lines 1-17 and 35-50 "
+          "(exposure of the ELT: LoB filter, multisite, geocoding, restrict_exposure, loss columns lines 959-961)",
+          "tc/elt/exposure.py elt_exposure", "ELT-001"),
+         ("elt/2 - vulnerability_property.R lines 955-1104 (AREA_extend, extendgrid, gridSpatial, sitesExposition)",
+          "tc/elt/grid.py area_grids / raster_points / exposed_sites / unreached_sites", "ELT-002"),
+         ("start/0 - functions_vulnerability.R computeLoss, get_net_loss_by_LOB (get_NL2 per event), "
+          "elt/2 - vulnerability_property.R lines 1176-1187",
+          "tc/elt/losses.py event_losses, tc/exposure/niv.py contract_net_loss(event=)", "ELT-003"),
+         ("fwrite of the ELT files (elt/2 - vulnerability_property.R line 1301), read.csv of the area files",
+          "tc/common/csv_format.py fwrite_number, tc/elt/table.py r_column", "ELT-004"),
+         ("start/0 - functions_vulnerability.R stochLossCalculation, computeExpo, get_batch; elt/2 - "
+          "vulnerability_property.R lines 1105-1329 (parallel loop, temporary files, weights, Terrorism join, "
+          "ELT written); run_elt.R lines 71-152",
+          "tc/elt/losses.py EventEngine / chunk_losses, tc/elt/table.py elt_table / write_elt, tc/elt/run.py",
+          "ELT-005, ELT-006, BEN-007"),
+     ]},
     {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
      "python": [], "tests": [], "r_evidence": []},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
