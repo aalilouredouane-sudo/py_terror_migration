@@ -23,9 +23,10 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Migrated (phase 2) | 669 | 10 |
 | Migrated (phase 3) | 126 | 9 |
 | Migrated (phase 4) | 374 | 7 |
+| Migrated (phase 5) | 122 | 6 |
 | Not migrated (debug) | 9 | 1 |
 | Planned (phase 3) | 7 | 0 |
-| Planned (phase 5) | 513 | 8 |
+| Planned (phase 5) | 391 | 2 |
 | Planned (phase 6) | 278 | 7 |
 | Planned (phase 7) | 201 | 0 |
 | Planned (phase 8) | 274 | 0 |
@@ -305,13 +306,13 @@ Code outside the functions, by line range.
 | `start/0 - inialization_variable.R` | `set_colclass` | 29-45 | yes | Dropped (dead code) | - | overwritten by the copy of start/0 - functions_load_gross_clymene_exposure.R, sourced later |
 | `start/0 - inialization_variable.R` | `usePackage` | 50-54 | no | Dropped (dead code) | - |  |
 | `start/0 - inialization_variable.R` | `Summary_of_Input_parameters.addNew` | 60-68 | yes | Dropped (dead code) | - | overwritten by the copy of supplementation/3 - generalfunctions.R, sourced later |
-| `start/0 - inialization_variable.R` | `p_sev` | 78-101 | yes | Planned (phase 5) | tc/hazard/severity.py | cdf of the TNT mixture |
-| `start/0 - inialization_variable.R` | `q_sev` | 104-116 | yes | Planned (phase 5) | tc/hazard/severity.py | quantile of the TNT mixture (uniform + GPD), floor and cap |
+| `start/0 - inialization_variable.R` | `p_sev` | 78-101 | yes | Migrated (phase 5) | tc/yelt/laws.py (p_sev) | cdf of the TNT mixture; YLT-001 |
+| `start/0 - inialization_variable.R` | `q_sev` | 104-116 | yes | Migrated (phase 5) | tc/yelt/laws.py (q_sev) | quantile of the TNT mixture (uniform + GPD), cap; YLT-001 |
 | `start/0 - inialization_variable.R` | `r_sev` | 120-127 | yes | Replaced (phase 1) | tc/inputs/hazard.py | used by R to test the severity file: its values are checked instead (CHK-SEV-*) |
 | `start/0 - inialization_variable.R` | `OEP_` | 131-145 | no | Dropped (dead code) | - |  |
 | `start/0 - inialization_variable.R` | `OEP_inv_` | 149-163 | no | Dropped (dead code) | - |  |
 | `start/0 - inialization_variable.R` | `fit.MME.nbinom` | 170-175 | yes | Dropped (dead code) | - | overwritten by the copy of supplementation/3 - fit_frequency.R, sourced later |
-| `start/0 - inialization_variable.R` | `q_freq` | 178-189 | yes | Planned (phase 5) | tc/hazard/frequency.py | Poisson / negative binomial |
+| `start/0 - inialization_variable.R` | `q_freq` | 178-189 | yes | Migrated (phase 5) | tc/yelt/laws.py (q_freq) | fixed / Poisson / negative binomial; YLT-001 |
 | `start/0 - inialization_variable.R` | `p_freq` | 192-203 | no | Dropped (dead code) | - |  |
 | `start/0 - inialization_variable.R` | `r_freq` | 206-217 | yes | Replaced (phase 1) | tc/inputs/hazard.py | used by R to test the frequency file: its values are checked instead (CHK-FREQ-*) |
 | `start/0 - niv_aoc_last_year.R` | `sitesExposition` | 202-204 | no | Dropped (dead code) | - | AoC: post-migration topic, left out |
@@ -352,7 +353,7 @@ Code outside the functions, by line range.
 | `yelt/3 - random_loss_generatorF.R` | `plot_AEP_OEP` | 89-114 | no | Dropped (dead code) | - |  |
 | `yelt/3 - random_loss_generatorF.R` | `SMART_trials_incr_plus_1` | 118-120 | no | Dropped (dead code) | - |  |
 | `yelt/3 - random_loss_generatorF.R` | `get_correlated_sample` | 123-129 | yes | Replaced (phase 7) | tc/supplementation/simulation.py (multiline) | Gaussian copula |
-| `yelt/3 - random_loss_generatorF.R` | `reduce_correlation_matrix` | 132-205 | yes | Planned (phase 5) | tc/hazard/correlation.py | used by the frequency correlation and the supplementation |
+| `yelt/3 - random_loss_generatorF.R` | `reduce_correlation_matrix` | 132-205 | yes | Migrated (phase 5) | tc/yelt/laws.py (frequency_correlation) | frequency correlation; YLT-001. The supplementation (phase 7) checks its matrix in tc/inputs/supplementation.py |
 | `yelt/3 - random_loss_generatorF.R` | `new_maps_old_weight` | 209-236 | yes | Dropped (decision) | - | AoC: post-migration topic, left out (step 2 only) |
 | `yelt/3 - report_downsizing_functions.R` | `AEP_OEP_per_lob` | 1-34 | yes | Planned (phase 6) | tc/downsizing/metrics.py |  |
 | `yelt/3 - report_downsizing_functions.R` | `AEP_OEP_per_lob_segment` | 37-71 | yes | Planned (phase 6) | tc/downsizing/metrics.py |  |
@@ -363,6 +364,6 @@ Code outside the functions, by line range.
 | `yelt/3 - yelt_functions.R` | `MatchPersoFunction` | 3-12 | yes | Planned (phase 5) | tc/simulation/allocation.py |  |
 | `yelt/3 - yelt_functions.R` | `get_spline` | 15-25 | yes | Dropped (decision) | - | DEC-03: spline interpolation not migrated |
 | `yelt/3 - yelt_functions.R` | `get_sim_QT` | 28-42 | yes | Planned (phase 6) | tc/downsizing/metrics.py | 99.5 % scenario |
-| `yelt/3 - yelt_functions.R` | `get_correlated_frequency` | 47-77 | yes | Planned (phase 5) | tc/hazard/frequency.py | correlated macro zones |
-| `yelt/3 - yelt_functions.R` | `get_correlated_freq_sample` | 79-84 | yes | Planned (phase 5) | tc/hazard/frequency.py |  |
+| `yelt/3 - yelt_functions.R` | `get_correlated_frequency` | 47-77 | yes | Migrated (phase 5) | tc/yelt/laws.py (FrequencyCorrelation, simulated_correlation) | correlated macro zones, merged countries, simulated correlation; YLT-001 |
+| `yelt/3 - yelt_functions.R` | `get_correlated_freq_sample` | 79-84 | yes | Migrated (phase 5) | tc/yelt/laws.py (FrequencyCorrelation.uniforms), tc/yelt/draws.py | normals drawn by the source of draws; YLT-001 |
 | `yelt/3 - yelt_functions.R` | `get_YELT` | 95-462 | yes | Planned (phase 5) | tc/simulation/yelt.py | events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold |

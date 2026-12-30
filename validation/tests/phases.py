@@ -224,8 +224,16 @@ PHASES = [
           "tc/elt/losses.py EventEngine / chunk_losses, tc/elt/table.py elt_table / write_elt, tc/elt/run.py",
           "ELT-005, ELT-006, BEN-007"),
      ]},
-    {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
-     "python": [], "tests": [], "r_evidence": []},
+    {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation. Laws "
+     "of the hazard (TNT charge, number of events, correlation of the macro zones) and the source of the draws "
+     "(numpy PCG64 from a seed, or draws given by a test; R's generator is not reproduced).",
+     "python": ["tc/yelt/laws.py", "tc/yelt/draws.py", "validation/parity/dump_r_laws.R"],
+     "tests": _ids("YLT", [1]),
+     "r_evidence": [
+         ("start/0 - inialization_variable.R p_sev, q_sev, q_freq; yelt/3 - random_loss_generatorF.R "
+          "reduce_correlation_matrix; yelt/3 - yelt_functions.R get_correlated_frequency, get_correlated_freq_sample",
+          "tc/yelt/laws.py, tc/yelt/draws.py", "YLT-001"),
+     ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
      "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},
     {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "

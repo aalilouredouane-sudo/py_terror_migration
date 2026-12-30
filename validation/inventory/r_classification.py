@@ -413,9 +413,10 @@ FUNCTIONS = {
     ("start/0 - inialization_variable.R", "usePackage"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "Summary_of_Input_parameters.addNew"): (
         DEAD, "-", "overwritten by the copy of supplementation/3 - generalfunctions.R, sourced later"),
-    ("start/0 - inialization_variable.R", "p_sev"): (planned(5), "tc/hazard/severity.py", "cdf of the TNT mixture"),
-    ("start/0 - inialization_variable.R", "q_sev"): (planned(5), "tc/hazard/severity.py",
-                                                     "quantile of the TNT mixture (uniform + GPD), floor and cap"),
+    ("start/0 - inialization_variable.R", "p_sev"): (migrated(5), "tc/yelt/laws.py (p_sev)",
+                                                     "cdf of the TNT mixture; YLT-001"),
+    ("start/0 - inialization_variable.R", "q_sev"): (migrated(5), "tc/yelt/laws.py (q_sev)",
+                                                     "quantile of the TNT mixture (uniform + GPD), cap; YLT-001"),
     ("start/0 - inialization_variable.R", "r_sev"): (replaced(1), "tc/inputs/hazard.py",
                                                      "used by R to test the severity file: its values are checked instead "
                                                      "(CHK-SEV-*)"),
@@ -423,7 +424,8 @@ FUNCTIONS = {
     ("start/0 - inialization_variable.R", "OEP_inv_"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "fit.MME.nbinom"): (
         DEAD, "-", "overwritten by the copy of supplementation/3 - fit_frequency.R, sourced later"),
-    ("start/0 - inialization_variable.R", "q_freq"): (planned(5), "tc/hazard/frequency.py", "Poisson / negative binomial"),
+    ("start/0 - inialization_variable.R", "q_freq"): (migrated(5), "tc/yelt/laws.py (q_freq)",
+                                                      "fixed / Poisson / negative binomial; YLT-001"),
     ("start/0 - inialization_variable.R", "p_freq"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "r_freq"): (replaced(1), "tc/inputs/hazard.py",
                                                       "used by R to test the frequency file: its values are checked "
@@ -521,8 +523,12 @@ FUNCTIONS = {
     ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (planned(5), "tc/simulation/allocation.py", ""),
     ("yelt/3 - yelt_functions.R", "get_spline"): (DECISION, "-", "DEC-03: spline interpolation not migrated"),
     ("yelt/3 - yelt_functions.R", "get_sim_QT"): (planned(6), "tc/downsizing/metrics.py", "99.5 % scenario"),
-    ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (planned(5), "tc/hazard/frequency.py", "correlated macro zones"),
-    ("yelt/3 - yelt_functions.R", "get_correlated_freq_sample"): (planned(5), "tc/hazard/frequency.py", ""),
+    ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (
+        migrated(5), "tc/yelt/laws.py (FrequencyCorrelation, simulated_correlation)",
+        "correlated macro zones, merged countries, simulated correlation; YLT-001"),
+    ("yelt/3 - yelt_functions.R", "get_correlated_freq_sample"): (
+        migrated(5), "tc/yelt/laws.py (FrequencyCorrelation.uniforms), tc/yelt/draws.py",
+        "normals drawn by the source of draws; YLT-001"),
     ("yelt/3 - yelt_functions.R", "get_YELT"): (
         planned(5), "tc/simulation/yelt.py",
         "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold"),
@@ -537,7 +543,8 @@ FUNCTIONS = {
     ("yelt/3 - random_loss_generatorF.R", "get_correlated_sample"): (
         replaced(7), "tc/supplementation/simulation.py (multiline)", "Gaussian copula"),
     ("yelt/3 - random_loss_generatorF.R", "reduce_correlation_matrix"): (
-        planned(5), "tc/hazard/correlation.py", "used by the frequency correlation and the supplementation"),
+        migrated(5), "tc/yelt/laws.py (frequency_correlation)",
+        "frequency correlation; YLT-001. The supplementation (phase 7) checks its matrix in tc/inputs/supplementation.py"),
     ("yelt/3 - random_loss_generatorF.R", "new_maps_old_weight"): (DECISION, "-", AOC + " (step 2 only)"),
 
     # yelt/3 - report_downsizing_functions.R
