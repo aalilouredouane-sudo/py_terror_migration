@@ -24,6 +24,8 @@ Every module takes these names from here, so that a file is named in one place o
     yelt run:
         catfiles/                   every ReMetrica catfile of the run (the deliverable)
         details/                    technical tables (curves, STEC, KPI...), one CSV per table
+            weighted_elts/          Terrorism with the predefined weights: the ELTs weighted as R writes them
+                                    (R: Inputs/Weighted_ELTs/Run_Central)
 
 The folders of each step are filled in the phase that migrates the step; this module grows with them.
 """
@@ -51,3 +53,4 @@ INDUSTRIAL_REPORT_FILE = "industrial_sites_exposures.xlsx"
 ELT_DIR = "elt"
 CATFILES_DIR = "catfiles"
 DETAILS_DIR = "details"
+WEIGHTED_ELTS_DIR = f"{DETAILS_DIR}/weighted_elts"

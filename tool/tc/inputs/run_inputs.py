@@ -13,7 +13,8 @@ What each run type reads (filled through phase 1):
             area folder, or of the copy of the area folder of the ELT run when it is empty; every allocated
             area must have an ELT, no severity type beyond the largest TNT of its ELTs; Terrorism with the
             predefined weights:
-            also the area files of that folder (the YELT weights the points of the maps); the frequency and
+            also the area files of that folder (the YELT weights the points of the maps) and the weights of the
+            targets (referentials.xlsx, or the weights file of the parameters, tc/inputs/weights.py); the frequency and
             severity files of the hazard folder, matched with the allocation and the severity floor; the
             Clymene STEC LoB mapping, matched with the LoBs of the ELTs and of the supplementation; with the
             supplementation, the files of the supplementation folder (miss factors, correlation with the
@@ -30,6 +31,7 @@ from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, SUPPLEMENTATION_SHEET, YELT_SHEET
 from tc.inputs.supplementation import read_supplementation
+from tc.inputs.weights import read_weights_file, referential_weights
 from tc.vulnerability.tables import vulnerability_tables
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
@@ -89,9 +91,11 @@ def load_run_inputs(settings, referentials, log):
                 areas = read_areas(folder, log, terrorism=True, known_profiles=lists["profiles"],
                                    known_targets=lists["targets"])
                 data["areas"] = areas
+                weights_file = settings.get(YELT_SHEET, "weights_file")
+                weights = read_weights_file(weights_file, log) if weights_file else referential_weights(referentials)
+                data["weights"] = weights
                 if allocation is not None:
-                    # a weights file given in the parameters replaces WEIGHTS: its regions are checked in phase 5
-                    regions = None if settings.get(YELT_SHEET, "weights_file") else lists["regions"]
+                    regions = set(weights.regions) if weights is not None else None
                     check_weighted_maps(allocation, areas, lists["cities"], regions, log)
         hazard_folder = settings.get(YELT_SHEET, "hazard_folder")
         if hazard_folder is not None:

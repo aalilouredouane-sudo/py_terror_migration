@@ -40,8 +40,6 @@ SEVERITY_HEADER = '"","sev_param1","sev_param2","sev_param3","size","b1"\n'
 SYNTHETIC_SEVERITIES = {
     # bounded GPD (xi < 0): above mu + beta / |xi| = 750 kg the GPD formula gives NaN, as in R
     "xi_negative": '"1",0,250,NA,0.7,NA\n"2",-0.2,250,100,0.3,20001\n',
-    # xi = 0: R's formulas divide by xi (NaN charges)
-    "xi_zero": '"1",0,250,NA,0.7,NA\n"2",0,250,150,0.3,20001\n',
     # the uniform part goes beyond mu (CHK-SEV-JOIN): R reads it up to mu for p_sev
     "uniform_beyond_mu": '"1",10,400,NA,0.6,NA\n"2",0.5,250,80,0.4,5000\n',
     # uniform part of a single value
@@ -160,8 +158,8 @@ class LawsTest(TraceableTestCase):
             yelt/3 - random_loss_generatorF.R lines 132-205 (reduce_correlation_matrix; matrixcalc 1.0.3),
             yelt/3 - yelt_functions.R lines 47-84 (get_correlated_frequency with the normals given), evaluated by
             dump_r_laws.R (R 3.5.2); tc.yelt.laws on the same doubles. Inputs: the 7 severity files of the R
-            test inputs and 5 synthetic ones (xi < 0, xi = 0, uniform beyond mu, uniform of one value, heavy
-            tail), about 5,000 x and 5,200 q each, edges and their neighbouring doubles; 11 frequencies
+            test inputs and 4 synthetic ones (xi < 0, uniform beyond mu, uniform of one value, heavy tail; xi = 0
+            is refused when the file is read, HAZ-003), about 5,000 x and 5,200 q each, edges and their neighbouring doubles; 11 frequencies
             (Poisson, negative binomial, fixed), 5,300 q each and the values of the distribution function; 9
             correlation matrices (identity, correlated, one country, fully correlated countries merged, 4
             refused by R) with 300 to 400 years of given normals.

@@ -127,10 +127,14 @@ def read_csv_table(path):
 
 # ------------------------------------------------------------------------------------------- writing as R
 
-def fwrite_number(value):
-    """A double as data.table fwrite writes it (R tool outputs): at most 15 significant digits, the shorter of the
-    fixed and the scientific notation (the fixed one when they have the same length), an exponent of at least two
-    digits (1e+06, 1e-04, 22000, 0.5, 1960227.77603834); missing (None, NaN) as an empty field."""
+R_SCIPEN = 20         # options(scipen = 20) of the R tool (server.R line 9, headless/common.R line 44)
+
+
+def fwrite_number(value, scipen=R_SCIPEN):
+    """A double as data.table fwrite (1.12.8) writes it in the R tool: at most 15 significant digits, the scientific
+    notation only when it is shorter than the fixed one by more than scipen characters (R tool: 20, so 200000,
+    0.0000463276836158193, but 1e+25 and 1e-30), an exponent of at least two digits; missing (None, NaN) as an empty
+    field. scipen 0 gives fwrite's default (2e+05, 4.63276836158193e-05)."""
     if value is None or value != value:
         return ""
     if value in (float("inf"), float("-inf")):
@@ -151,7 +155,7 @@ def fwrite_number(value):
         fixed = f"{sign}{whole}{'.' + fraction if fraction else ''}"
     else:
         fixed = f"{sign}0.{'0' * (-exponent - 1)}{digits}"
-    return scientific if len(scientific) < len(fixed) else fixed
+    return scientific if len(scientific) + scipen < len(fixed) else fixed
 
 
 def fwrite_text(value):

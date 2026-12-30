@@ -227,12 +227,22 @@ PHASES = [
     {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation. Laws "
      "of the hazard (TNT charge, number of events, correlation of the macro zones) and the source of the draws "
      "(numpy PCG64 from a seed, or draws given by a test; R's generator is not reproduced).",
-     "python": ["tc/yelt/laws.py", "tc/yelt/draws.py", "validation/parity/dump_r_laws.R"],
-     "tests": _ids("YLT", [1]),
+     "python": ["tc/yelt/laws.py", "tc/yelt/draws.py", "validation/parity/dump_r_laws.R",
+                "tc/yelt/elts.py", "tc/inputs/weights.py", "tc/inputs/run_inputs.py (weights read for the YELT)",
+                "tc/common/layout.py (WEIGHTED_ELTS_DIR)", "tc/common/csv_format.py (fwrite_number with scipen 20)",
+                "validation/parity/dump_r_weights.R"],
+     "tests": _ids("YLT", [1, 3, 4]),
      "r_evidence": [
          ("start/0 - inialization_variable.R p_sev, q_sev, q_freq; yelt/3 - random_loss_generatorF.R "
           "reduce_correlation_matrix; yelt/3 - yelt_functions.R get_correlated_frequency, get_correlated_freq_sample",
           "tc/yelt/laws.py, tc/yelt/draws.py", "YLT-001"),
+         ("yelt/3 - retreatement_yelt_first.R lines 17-45 (ELTs of the YELT read: NA LAT and duplicated rows "
+          "dropped, metric columns dropped, WEIGHT and PROFILE added) and 145-157 (area files); yelt/3 - "
+          "yelt_generation.R lines 6 (cities), 8-18 (weights) and 131-219 (weighting 0 or 1, class weights of the "
+          "maps, TNT_SECONDARY_FLOOR, Weighted_ELTs written)",
+          "tc/yelt/elts.py, tc/inputs/weights.py, tc/inputs/run_inputs.py", "YLT-003, YLT-004"),
+         ("headless/common.R line 44 and server.R line 9 (options(scipen = 20) of the R runs, seen by fwrite)",
+          "tc/common/csv_format.py fwrite_number", "ELT-004, YLT-003"),
      ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
      "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},

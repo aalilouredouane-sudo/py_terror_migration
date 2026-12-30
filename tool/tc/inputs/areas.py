@@ -494,8 +494,8 @@ def check_weighted_maps(allocation, areas, cities, regions, log):
     """Terrorism with the predefined weights: the maps the YELT weights.
 
     allocation: Allocation; areas: {name: Area} of the same folder; cities: {city name: region} (CITIES);
-    regions: regions with weights (Region of WEIGHTS; None: not checked, e.g. a weights file given in the
-    parameters).
+    regions: regions with weights (WEIGHTS of referentials.xlsx or the weights file of the parameters; None: not
+    checked, the weights file could not be read).
     """
     for name in allocation.allocated_areas():
         area = areas.get(name)
@@ -513,8 +513,9 @@ def check_weighted_maps(allocation, areas, cities, regions, log):
                       hint="name the area file after its city as in CITIES (column Name), or choose the "
                            "equiprobable weighting")
         elif regions is not None and region not in regions:
-            log.error("CHK-AREA-CITY", f"region {region} of {name} has no weights in WEIGHTS of referentials.xlsx",
-                      area.file.name, hint="complete WEIGHTS for this region")
+            log.error("CHK-AREA-CITY", f"region {region} of {name} has no weights (WEIGHTS of referentials.xlsx, or "
+                      "the weights file of the parameters)", area.file.name,
+                      hint="complete the weights for this region")
         if area.weight_kind == "empty" or (area.weight_kind == "numbers" and not any(area.weights)):
             log.error("CHK-AREA-NO-WEIGHT", f"area {name} has neither target tags nor a weight > 0: no epicentre can "
                       "be drawn with the predefined weights", area.file.name,

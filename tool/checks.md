@@ -142,7 +142,9 @@ lat, PROFILE, WEIGHT).
 | CHK-AREA-DUPLICATE | error | The same point is given twice in a map (equal to 5 decimals), with the same values or not, for every peril. The R tool draws such a point twice as often, or stops on a map of fewer than 12 points. | Keep one row per point (equal to 5 decimals). |
 | CHK-AREA-PROFILE | warning | A PROFILE is not in AREA_PROFILES: the point is treated as Neutral. | Use the profiles the message lists. |
 | CHK-AREA-CITY | error | Predefined weights: the area is not a city of CITIES, or its region has no weights in WEIGHTS. | Name the area file after its city, complete WEIGHTS, or choose the equiprobable weighting. |
-| CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0. | Give target tags or weights, or choose the equiprobable weighting. |
+| CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0, or its tags name no target of the weights (R stops). | Give target tags of Target_mapping or weights, or choose the equiprobable weighting. |
+| CHK-WEIGHTS-FILE | error | Predefined weights: the weights file of the parameters cannot be read, misses Target_mapping, CLASSES_mapping or a region sheet, a column of a class, a target of Target_mapping (R gives its points NaN weights), or a weight is not a number >= 0. | Use the layout of the weights of the tool: one sheet per region, Target_mapping, CLASSES_mapping. |
+| CHK-YELT-MAP-POINT | error | Predefined weights (Terrorism): a row of the ELT of an area is at a point that is not in the map of the YELT area folder (R writes it without coordinates). | Give the YELT the area folder the ELT run used (empty: the copy kept by the ELT run). |
 
 ## Terrorism damage curves
 
