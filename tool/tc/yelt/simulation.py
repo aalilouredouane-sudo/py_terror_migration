@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from tc.yelt.elts import ENTITY_WEIGHTS, FLOOR_COLUMN
-from tc.yelt.laws import frequency_correlation, p_sev, q_freq, q_sev
+from tc.yelt.laws import frequency_correlation, p_sev, q_freq, q_sev, simulated_correlation
 
 NO_ATTACKS = "No_Attacks"
 KPI_PERCENTILE = 0.995
@@ -74,6 +74,8 @@ class MacroZoneYelt:
     scenario_year: int
     scenario_loss: float
     tail_mean: float
+    yearly_sd: float = 0.0                      # standard deviation of the yearly losses (not in R)
+    frequency_correlation: np.ndarray = None    # simulated correlation of the countries (R MM_Frequency_...)
 
     @property
     def scenario_detail(self):
@@ -221,13 +223,14 @@ def _table(year, areas, lat, lon, tnt, losses, loss_columns, first_event_id, tot
 
 
 def kpi(table, years):
-    """(mean, scenario year, scenario loss, tail mean) of a YELT (R get_sim_QT, percentile 0.995)."""
+    """(mean, scenario year, scenario loss, tail mean, standard deviation) of the yearly losses of a YELT (R
+    get_sim_QT, percentile 0.995; the standard deviation is not in R)."""
     yearly = np.bincount(table["YEAR"].to_numpy(), weights=table[TOTAL_COLUMN].to_numpy(), minlength=years + 1)[1:]
     order = np.argsort(yearly, kind="stable")
     position = int(np.ceil(years * KPI_PERCENTILE)) - 1
     scenario_year = int(order[position]) + 1
     return float(np.mean(yearly)), scenario_year, float(yearly[scenario_year - 1]), \
-        float(np.mean(yearly[order[position:]]))
+        float(np.mean(yearly[order[position:]])), float(np.std(yearly, ddof=1)) if years > 1 else 0.0
 
 
 def simulate_macro_zone(zone, entries, uniforms, tables, *, frequency, severities, settings, weights, stream):
@@ -244,8 +247,8 @@ def simulate_macro_zone(zone, entries, uniforms, tables, *, frequency, severitie
     losses[small] = 0.0
     total[small] = 0.0
     table = _table(year, areas, lat, lon, tnt, losses, loss_columns, settings.first_event_id, total)
-    mean, scenario_year, scenario_loss, tail_mean = kpi(table, settings.years)
-    return MacroZoneYelt(zone, table, mean, scenario_year, scenario_loss, tail_mean)
+    mean, scenario_year, scenario_loss, tail_mean, sd = kpi(table, settings.years)
+    return MacroZoneYelt(zone, table, mean, scenario_year, scenario_loss, tail_mean, sd)
 
 
 def country_order(correlation_names, macro_zones, terrorism):
@@ -284,11 +287,13 @@ def simulate(allocation, elts, *, hazard, correlation, settings, weights, draws,
         run = RunYelt(run_id)
         for zone, entries in program.items():
             normals = draws.stream(FREQUENCY_STREAM).normal((settings.years, len(correlation.drawn)))
-            uniforms = correlation.uniforms(normals)[:, list(correlation.names).index(zone)]
+            countries_uniforms = correlation.uniforms(normals)
+            uniforms = countries_uniforms[:, list(correlation.names).index(zone)]
             key = ("zones", countries.index(zone) + 1)
             run.macro_zones[zone] = simulate_macro_zone(
                 zone, entries, uniforms, tables, frequency=hazard.frequencies[zone], severities=hazard.severities,
                 settings=settings, weights=weights, stream=lambda key=key: draws.stream(key))
+            run.macro_zones[zone].frequency_correlation = simulated_correlation(countries_uniforms)
         run.table = combine(run.macro_zones.values(), settings)
         results[run_id] = run
     return results

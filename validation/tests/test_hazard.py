@@ -4,6 +4,7 @@ import csv
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from paths import PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR, WARNING, IssueLog
@@ -13,7 +14,7 @@ from tc.inputs.hazard import check_hazard_links, read_frequency, read_hazard, re
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import write_elt_run
+from tests.runs import completed_step, write_elt_run
 from tests.test_areas import MAPPING_OK
 
 # Hazard folders of the R test inputs read by R and by the tool (HAZ-001).
@@ -258,8 +259,8 @@ class HazardTest(TraceableTestCase):
             parameters.xlsx.
         Source: tc/inputs/run_inputs.py; exit codes of tc/run/orchestration.py.
         Expected: severity type of the allocation without severity file: exit 1, CHK-HAZARD-SEVTYPE; Terrorism
-            default floor 250 kg with a uniform law 0-250 kg only: exit 1, CHK-SEV-FLOOR; valid hazard: exit 3
-            (step not available yet), no input error.
+            default floor 250 kg with a uniform law 0-250 kg only: exit 1, CHK-SEV-FLOOR; valid hazard: no input
+            error, exit 0 (the YELT step replaced by one that completes: the ELT run is a stub without ELTs).
         """
         uniform_only = ('"","sev_param1","sev_param2","sev_param3","size","b1"\n"1",0,250,NA,1,NA\n'
                         '"2",NA,250,NA,0,NA\n')
@@ -269,7 +270,7 @@ class HazardTest(TraceableTestCase):
             ({"MM_X_Frequency_CHE.csv": FREQUENCY, "MM_X_Severity_Terror.csv": uniform_only},
              orchestration.EXIT_INPUT_ERRORS, {"CHK-SEV-FLOOR"}),
             ({"MM_X_Frequency_CHE.csv": FREQUENCY, "MM_X_Severity_Terror.csv": SEVERITY},
-             orchestration.EXIT_NOT_AVAILABLE, set()),
+             orchestration.EXIT_DONE, set()),
         )
         for number, (files, exit_expected, codes) in enumerate(cases, start=1):
             inputs = self.root / f"inputs_{number}"
@@ -286,7 +287,8 @@ class HazardTest(TraceableTestCase):
                          "clymene_mapping_file": "Clymene_LoB.csv"},
             })
             run_dir = self.root / f"run_{number}"
-            exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
+            with mock.patch.dict(orchestration.STEPS, {"yelt": completed_step}):
+                exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)
                           if row["severity"] == ERROR and row["code"] != "RUN-NOT-AVAILABLE"}

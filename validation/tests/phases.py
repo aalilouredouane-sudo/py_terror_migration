@@ -231,8 +231,10 @@ PHASES = [
                 "tc/yelt/elts.py", "tc/inputs/weights.py", "tc/inputs/run_inputs.py (weights read for the YELT)",
                 "tc/common/layout.py (WEIGHTED_ELTS_DIR)", "tc/common/csv_format.py (fwrite_number with scipen 20)",
                 "validation/parity/dump_r_weights.R", "tc/yelt/simulation.py",
-                "tc/yelt/draws.py (streams, uniforms below 1)", "validation/parity/dump_r_yelt.R"],
-     "tests": _ids("YLT", [1, 3, 4, 5]),
+                "tc/yelt/draws.py (streams, uniforms below 1)", "validation/parity/dump_r_yelt.R",
+                "tc/yelt/run.py", "tc/common/layout.py (YELT_DETAILS_DIR)", "tc/run/orchestration.py (step yelt)",
+                "tc/inputs/chaining.py (CHK-CHAIN-LOBS, CHK-CHAIN-FILE)", "validation/tests/yelt_cases.py"],
+     "tests": _ids("YLT", [1, 3, 4, 5, 6, 7]),
      "r_evidence": [
          ("start/0 - inialization_variable.R p_sev, q_sev, q_freq; yelt/3 - random_loss_generatorF.R "
           "reduce_correlation_matrix; yelt/3 - yelt_functions.R get_correlated_frequency, get_correlated_freq_sample",
@@ -247,6 +249,12 @@ PHASES = [
          ("yelt/3 - yelt_functions.R get_YELT (lines 95-462, linear interpolation) and get_sim_QT (lines 28-43), "
           "called by yelt/3 - yelt_generation.R line 296 (seed 0)",
           "tc/yelt/simulation.py, tc/yelt/draws.py", "YLT-005"),
+         ("run_yelt.R lines 150-247 (YELT step); yelt/3 - yelt_generation.R lines 107-113 (folder "
+          "YELT_full_size/Macro_Zones) and yelt/3 - yelt_functions.R get_YELT (KPI, 99.5 % scenario and simulated "
+          "correlation files of each macro zone)",
+          "tc/yelt/run.py, tc/run/orchestration.py", "YLT-006"),
+         ("the 46 YELT cases YLT-01 to YLT-46 of the R campaign (parameters and KPI files)",
+          "tc/yelt/run.py, tc/inputs/run_inputs.py, tc/inputs/chaining.py", "YLT-007"),
      ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
      "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},

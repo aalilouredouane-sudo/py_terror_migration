@@ -2,6 +2,7 @@
 
 import csv
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -230,11 +231,12 @@ class ChainingTest(TraceableTestCase):
         Source: tc/run/orchestration.py, tc/inputs/run_inputs.py, tc/inputs/chaining.py; the import run of the
             tool for the import case IMP-01 of the R reference (tests/elt_cases.py), ELT runs of the tool on two
             small maps (Geneva and Zurich, then Geneva alone); a Clymene mapping of the LoBs the ELT run records.
-        Expected: the ELT runs complete (exit 0) and record their areas; YELT with its own area folder: exit 3,
-            no input error; YELT with an empty area folder: reads the allocation of the copy kept by the ELT run,
-            exit 3, no input error; ELT run without the area Zurich of the allocation: exit 1, CHK-CHAIN-AREA; ELT
+        Expected: the ELT runs complete (exit 0) and record their areas; YELT with its own area folder: exit 0
+            (the simulation runs on the ELTs of the ELT run), no input error; YELT with an empty area folder: reads
+            the allocation of the copy kept by the ELT run, exit 0, no input error; ELT run without the area Zurich of the allocation: exit 1, CHK-CHAIN-AREA; ELT
             run without its copy of the area folder and an empty YELT area folder: CHK-CHAIN-AREAS; mapping
-            without one of the ELT LoBs: CHK-MAP-UNKNOWN and CHK-MAP-MISSING; ELT run stopped: CHK-CHAIN-STATUS.
+            without one of the ELT LoBs: CHK-MAP-UNKNOWN and CHK-MAP-MISSING; ELT run stopped: CHK-CHAIN-STATUS; copy of the ELT run without
+            the ELT file of Zurich: CHK-CHAIN-FILE.
         """
         if not elt_cases.elt_cases():
             self.skipTest("R reference not built")
@@ -260,6 +262,9 @@ class ChainingTest(TraceableTestCase):
                                    for n, lob in enumerate(lobs, start=1))
         no_copy = write_run(self.root / "elt_no_copy", "elt", elt_outputs(lobs=lobs), identity=identity)
         stopped = write_run(self.root / "elt_stopped", "elt", exit_code=1, identity=identity)
+        zurich_elt = Path(recorded["Zurich"]["file"]).name
+        moved = self.root / "elt_moved"
+        shutil.copytree(elt_full, moved, ignore=lambda folder, names: [name for name in names if name == zurich_elt])
 
         def yelt(name, elt_run, area_folder="areas", mapping=mapping):
             values = {"YELT": {"elt_run": str(elt_run), "hazard_folder": "hazard", "clymene_mapping_file":
@@ -271,15 +276,17 @@ class ChainingTest(TraceableTestCase):
 
         other_mapping = mapping.replace(f",{lobs[0]}\n", ",Property_OTHER\n")
         cases = (
-            ("own area folder", yelt("y1", elt_full), orchestration.EXIT_NOT_AVAILABLE, set()),
+            ("own area folder", yelt("y1", elt_full), orchestration.EXIT_DONE, set()),
             ("empty area folder: areas of the ELT run", yelt("y2", elt_full, area_folder=None),
-             orchestration.EXIT_NOT_AVAILABLE, set()),
+             orchestration.EXIT_DONE, set()),
             ("ELT run without Zurich", yelt("y3", elt_geneva), orchestration.EXIT_INPUT_ERRORS, {"CHK-CHAIN-AREA"}),
             ("empty area folder, ELT run without copy", yelt("y4", no_copy, area_folder=None),
              orchestration.EXIT_INPUT_ERRORS, {"CHK-CHAIN-AREAS"}),
             ("mapping without the ELT LoB", yelt("y5", elt_full, mapping=other_mapping),
              orchestration.EXIT_INPUT_ERRORS, {"CHK-MAP-UNKNOWN", "CHK-MAP-MISSING"}),
             ("ELT run stopped", yelt("y6", stopped), orchestration.EXIT_INPUT_ERRORS, {"CHK-CHAIN-STATUS"}),
+            ("ELT file of Zurich not in the ELT run", yelt("y7", moved), orchestration.EXIT_INPUT_ERRORS,
+             {"CHK-CHAIN-FILE"}),
         )
         for number, (label, inputs, exit_expected, codes) in enumerate(cases, start=1):
             exit_code, errors = self.run_errors(inputs, "yelt", self.root / f"yelt_run_{number}")

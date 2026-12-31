@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from paths import PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR, WARNING, IssueLog
@@ -14,7 +15,7 @@ from tc.inputs.supplementation import (CORRELATION_FILE, CUSTOM_FILE, DISTRIBUTI
                                        MISS_FACTORS_FILE, PARETO_RT, SCENARIOS_FILE, WEIBULL, read_supplementation)
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import write_elt_run
+from tests.runs import completed_step, write_elt_run
 from tests.test_areas import ALLOCATION_OK, GENEVA_MAP, MAPPING_OK
 
 FIT_LAWS = R_TEST_INPUTS / "supplementation_FAKE_fit_distributions.csv"     # LoBName,Dist of the R tests
@@ -322,8 +323,9 @@ class SupplementationTest(TraceableTestCase):
             them after the simulation of the property losses).
         Source: tc/inputs/run_inputs.py; exit codes of tc/run/orchestration.py.
         Expected: supplementation asked, miss factor file missing: exit 1, CHK-SUPP-FILE; property correlation 1
-            with the fitted LoBs: exit 1, CHK-SUPP-CORR-PROPERTY; valid folder: no input error, exit 3 (step not
-            available yet); supplementation not asked: the folder is not read.
+            with the fitted LoBs: exit 1, CHK-SUPP-CORR-PROPERTY; valid folder: no input error, exit 0 (the
+            YELT step replaced by one that completes: the ELT run is a stub without ELTs); supplementation not asked:
+            the folder is not read.
         """
         valid = {MISS_FACTORS_FILE: MISS, CORRELATION_FILE: CORRELATION, SCENARIOS_FILE: SCENARIOS,
                  DISTRIBUTIONS_FILE: LAWS}
@@ -331,8 +333,8 @@ class SupplementationTest(TraceableTestCase):
         for number, (asked, files, correlation, exit_expected, codes) in enumerate((
                 ("Yes", broken, 0.75, orchestration.EXIT_INPUT_ERRORS, {"CHK-SUPP-FILE"}),
                 ("Yes", valid, 1, orchestration.EXIT_INPUT_ERRORS, {"CHK-SUPP-CORR-PROPERTY"}),
-                ("Yes", valid, 0.75, orchestration.EXIT_NOT_AVAILABLE, set()),
-                ("No", broken, 0.75, orchestration.EXIT_NOT_AVAILABLE, set())), start=1):
+                ("Yes", valid, 0.75, orchestration.EXIT_DONE, set()),
+                ("No", broken, 0.75, orchestration.EXIT_DONE, set())), start=1):
             inputs = self.root / f"inputs_{number}"
             for folder in ("hazard", "areas", "supp"):
                 (inputs / folder).mkdir(parents=True)
@@ -355,7 +357,8 @@ class SupplementationTest(TraceableTestCase):
                 "Supplementation": {"supplementation_folder": "supp", "property_correlation": correlation},
             })
             run_dir = self.root / f"run_{number}"
-            exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
+            with mock.patch.dict(orchestration.STEPS, {"yelt": completed_step}):
+                exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)
                           if row["severity"] == ERROR and row["code"] != "RUN-NOT-AVAILABLE"}

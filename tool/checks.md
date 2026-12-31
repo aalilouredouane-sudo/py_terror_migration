@@ -251,5 +251,7 @@ this tool (`run_info.json`).
 | CHK-CHAIN-VERSION | warning | The run was made by another version of the tool. | Run that step again if its method changed. |
 | CHK-CHAIN-AREAS | error | The area folder of the YELT is empty and the ELT run has no copy of its area folder. | Give the area folder of the YELT. |
 | CHK-CHAIN-AREA | error | An allocated area has no ELT in the ELT run. | Run the ELT with this area, or give it a weight of 0. |
+| CHK-CHAIN-FILE | error | The ELT file of an allocated area, recorded by the ELT run, is no longer in the ELT run folder. | Keep the ELT files in the ELT run folder as the run wrote them, or run the ELT again. |
+| CHK-CHAIN-LOBS | error | The ELTs of the allocated areas of a YELT do not have the same LoB columns (R stops: YELT-20). | The ELTs of a YELT come from one ELT run of the tool: run the ELT again with every area. |
 | CHK-CHAIN-TNT | error | The largest charge of a severity type is above the largest TNT charge of the ELT of an area. | Lower the cap of the severity file, or run the ELT with larger charges. |
 | CHK-CHAIN-LOB | error | A supplemented LoB has the name of a LoB of the ELTs. | Rename the supplemented LoB (e.g. `Supp_<name>`). |

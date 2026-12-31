@@ -25,8 +25,8 @@ Every problem is added to the IssueLog; what was read is returned in a dict for 
 
 from tc.inputs.areas import check_weighted_maps, read_allocation, read_areas
 from tc.inputs.catfile_mapping import check_mapping_lobs, read_catfile_mapping
-from tc.inputs.chaining import (check_elt_areas, check_previous_run, check_supplementation_names, elt_lobs,
-                                snapshot_folder)
+from tc.inputs.chaining import (check_elt_areas, check_elt_files, check_previous_run, check_supplementation_names,
+                                elt_lobs, snapshot_folder)
 from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, SUPPLEMENTATION_SHEET, YELT_SHEET
@@ -121,6 +121,7 @@ def _check_against_elt_run(settings, data, elt_info, elt_run, log):
     supplementation (left out when the file they need had errors)."""
     if data.get("allocation") is not None:
         check_elt_areas(elt_info, data["allocation"], data.get("hazard"), log, elt_run.name)
+        check_elt_files(elt_info, data["allocation"], elt_run, log)
     lobs = elt_lobs(elt_info)
     supplementation = data.get("supplementation")
     if supplementation is not None:

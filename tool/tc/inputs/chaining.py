@@ -16,6 +16,9 @@ Checks (every problem is added to the IssueLog):
     CHK-CHAIN-VERSION   the run read was made by another version of the tool (warning)
     CHK-CHAIN-AREAS     the YELT area folder is empty and the ELT run has no copy of its area folder
     CHK-CHAIN-AREA      an area allocated in the YELT has no ELT in the ELT run (R stops: YELT-18)
+    CHK-CHAIN-FILE      the ELT file of an allocated area, recorded by the ELT run, is not in its folder (moved or
+                        deleted after the run)
+    CHK-CHAIN-LOBS      the ELTs of the allocated areas do not have the same LoB columns (R stops: YELT-20)
     CHK-CHAIN-TNT       the largest charge of a severity type is above the largest TNT of the ELT of an area it
                         is allocated to (R stops "column(s) not found: NA": YELT-17)
     CHK-CHAIN-LOB       a LoB of the supplementation has the name of a LoB of the ELTs (their losses would be
@@ -116,8 +119,8 @@ def elt_lobs(info):
 
 
 def check_elt_areas(info, allocation, hazard, log, elt_run_name):
-    """Every allocated area has an ELT (YELT-18); no severity type allocated to an area reaches beyond the
-    largest TNT of its ELT (YELT-17)."""
+    """Every allocated area has an ELT (YELT-18), the ELTs of the allocated areas have the same LoB columns
+    (YELT-20); no severity type allocated to an area reaches beyond the largest TNT of its ELT (YELT-17)."""
     areas = elt_areas(info)
     missing = [area for area in allocation.allocated_areas() if area not in areas]
     if missing:
@@ -125,6 +128,16 @@ def check_elt_areas(info, allocation, hazard, log, elt_run_name):
                   f"{_shown(missing)} (R stops: YELT-18)", allocation.file.name,
                   hint=f"ELTs of the run: {_shown(areas) or 'none'}; run the ELT with these areas, or give them a "
                        "weight of 0")
+    allocated = [area for area in allocation.allocated_areas() if area in areas]
+    lob_sets = {area: list(areas[area].get("lobs") or ()) for area in allocated}
+    if allocated and any(set(lobs) != set(lob_sets[allocated[0]]) for lobs in lob_sets.values()):
+        first = allocated[0]
+        other = next(area for area in allocated if set(lob_sets[area]) != set(lob_sets[first]))
+        differ = sorted(set(lob_sets[first]) ^ set(lob_sets[other]))
+        log.error("CHK-CHAIN-LOBS", f"the ELTs of {first} and {other} do not have the same LoB columns ("
+                  f"{_shown(differ)} in one of them only) (R stops: YELT-20)", allocation.file.name,
+                  hint="the ELTs of the areas of a YELT come from one ELT run of the tool; run the ELT again "
+                       "with every area")
     if hazard is None:
         return
     too_large = {}
@@ -140,6 +153,17 @@ def check_elt_areas(info, allocation, hazard, log, elt_run_name):
                   f"{largest_tnt:g} kg of the ELT of {area} (R stops \"column(s) not found: NA\": YELT-17)",
                   allocation.file.name, f"area {area}",
                   hint="lower the cap of the severity file, or run the ELT of this area with larger charges")
+
+
+def check_elt_files(info, allocation, elt_run, log):
+    """The ELT file of every allocated area is still in the ELT run folder."""
+    areas = elt_areas(info)
+    missing = [area for area in allocation.allocated_areas()
+               if area in areas and not (Path(elt_run) / areas[area]["file"]).is_file()]
+    if missing:
+        log.error("CHK-CHAIN-FILE", f"the ELT file of {len(missing)} allocated area(s) is not in the ELT run "
+                  f"{Path(elt_run).name}: {_shown(areas[area]['file'] for area in missing)}", allocation.file.name,
+                  hint="the ELT files must stay in the ELT run folder as the run wrote them; run the ELT again")
 
 
 def check_supplementation_names(supplementation, elt_lob_names, log):

@@ -2,14 +2,13 @@
 
 import csv
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from paths import PARITY_DIR, R_REFERENCE_DIR, R_TEST_INPUTS, R_TOOL_DIR, TOOL_DIR, r_environment, rscript
+from paths import R_REFERENCE_DIR, R_TEST_INPUTS, TOOL_DIR, rscript
 from tc.common.issues import ERROR, IssueLog
 from tc.inputs.areas import read_allocation, read_areas
 from tc.inputs.hazard import read_hazard
@@ -18,8 +17,9 @@ from tc.inputs.weights import read_weights_file, referential_weights
 from tc.yelt.draws import GivenDraws, NumpyDraws
 from tc.yelt.elts import yelt_elts
 from tc.yelt.laws import q_sev
-from tc.yelt.simulation import SimulationSettings, adjustment_factor, frequency_correlation_of, simulate
+from tc.yelt.simulation import SimulationSettings, frequency_correlation_of, simulate
 from tests.evidence import TraceableTestCase
+from tests.yelt_cases import dump_case, r_numbers, run_r_dump
 
 # Cases of the R campaign whose YELT the tool can simulate, one per distinct set of simulation inputs: YLT-03, 04,
 # 26, 27, 31, 33 simulate as YLT-01; YLT-36 too, with 500,000 years (left out for time); left out: inputs the tool
@@ -28,32 +28,8 @@ from tests.evidence import TraceableTestCase
 CAMPAIGN_CASES = ("YLT-01", "YLT-02", "YLT-05", "YLT-06", "YLT-08", "YLT-09", "YLT-11", "YLT-13", "YLT-15",
                   "YLT-16", "YLT-21", "YLT-22", "YLT-23", "YLT-28", "YLT-29", "YLT-30", "YLT-32", "YLT-34",
                   "YLT-35", "YLT-41", "YLT-42", "YLT-45")
-CASE_COLUMNS = ("case", "peril_type", "weighting", "elt_folder", "area_folder", "hazard_folder", "weights_file",
-                "years", "severity_floor", "dqr_factor", "materiality", "start_event_id")
 VALUE_TOLERANCE = 1e-12        # relative, every value of the YELT (R's arithmetic is the same, in another order)
 KPI_TOLERANCE = 1e-9           # relative, the KPI (means of 50,000 yearly losses, summed in another order)
-
-
-def campaign_case(case):
-    """Row of cases.csv of dump_r_yelt.R from the parameters of a case of the R campaign."""
-    with open(R_REFERENCE_DIR / "cases" / case / "params_headless.csv", newline="", encoding="utf-8") as handle:
-        params = {row["PARAMETER"]: row["VALUE"] for row in csv.DictReader(handle)}
-
-    def number(key, default):
-        return float(params.get(key) or default)
-
-    factor = adjustment_factor(number("pgf", 0), number("pea", 0), number("dqr", 0))
-    return {"case": case, "peril_type": "TE" if params["peril"] == "Terrorism" else "CF",
-            "weighting": params["weighting"], "elt_folder": params["elt_folder"],
-            "area_folder": params["area_folder"], "hazard_folder": params["hazard_folder"],
-            "weights_file": params.get("weight_referential_file", ""), "years": params["yelt_trials"],
-            "severity_floor": params.get("severity_floor") or "0", "dqr_factor": repr(factor),
-            "materiality": params.get("loss_materiality_threshold") or "50000",
-            "start_event_id": params.get("start_event_id") or "1"}
-
-
-def r_numbers(values):
-    return np.array([np.nan if value == "<NA>" else float.fromhex(value) for value in values], dtype=float)
 
 
 def relative_gap(mine, theirs):
@@ -109,13 +85,7 @@ class YeltSimulationTest(TraceableTestCase):
                         weights=weights, draws=draws, terrorism=terrorism), log
 
     def run_r(self, rows, out):
-        cases = self.root / f"{out.name}.csv"
-        with open(cases, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=CASE_COLUMNS)
-            writer.writeheader()
-            writer.writerows(rows)
-        process = subprocess.run([str(part) for part in (rscript(), PARITY_DIR / "dump_r_yelt.R", R_TOOL_DIR, cases,
-                                                         out)], capture_output=True, text=True, env=r_environment())
+        process = run_r_dump(rows, out)
         self.assertEqual(process.returncode, 0, process.stderr[-3000:])
 
     def edge_inputs(self):
@@ -189,7 +159,7 @@ class YeltSimulationTest(TraceableTestCase):
         """
         if rscript() is None:
             self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
-        rows = [campaign_case(case) for case in CAMPAIGN_CASES]
+        rows = [dump_case(case) for case in CAMPAIGN_CASES]
         edges = self.edge_inputs()
         out = self.root / "r"
         self.run_r(rows + edges, out)
@@ -256,7 +226,7 @@ class YeltSimulationTest(TraceableTestCase):
         self.check_equal("tag map of 2 points: errors of the tool", log.codes(ERROR), {"CHK-YELT-WEIGHT"})
 
         # draws of the tool
-        row = campaign_case("YLT-13")
+        row = dump_case("YLT-13")
         first, _ = self.run_tool(row, NumpyDraws(0))
         again, _ = self.run_tool(row, NumpyDraws(0))
         other, _ = self.run_tool(row, NumpyDraws(1))
