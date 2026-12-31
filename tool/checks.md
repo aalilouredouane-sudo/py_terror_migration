@@ -142,7 +142,12 @@ lat, PROFILE, WEIGHT).
 | CHK-AREA-DUPLICATE | error | The same point is given twice in a map (equal to 5 decimals), with the same values or not, for every peril. The R tool draws such a point twice as often, or stops on a map of fewer than 12 points. | Keep one row per point (equal to 5 decimals). |
 | CHK-AREA-PROFILE | warning | A PROFILE is not in AREA_PROFILES: the point is treated as Neutral. | Use the profiles the message lists. |
 | CHK-AREA-CITY | error | Predefined weights: the area is not a city of CITIES, or its region has no weights in WEIGHTS. | Name the area file after its city, complete WEIGHTS, or choose the equiprobable weighting. |
-| CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0. | Give target tags or weights, or choose the equiprobable weighting. |
+| CHK-AREA-NO-WEIGHT | error | Predefined weights: an allocated area has neither target tags nor a weight > 0, or its tags name no target of the weights (R stops). | Give target tags of Target_mapping or weights, or choose the equiprobable weighting. |
+| CHK-AREA-CLASS-WEIGHT | error | Predefined weights: the charges of an area reach a weight class in which no point of its map has a weight (no target of the map has a weight in this class in its region; R stops "invalid number of intervals"). | Tag points of the targets with a weight in this class (listed in the message), or choose the equiprobable weighting. |
+| CHK-WEIGHTS-FILE | error | Predefined weights: the weights file of the parameters cannot be read, misses Target_mapping, CLASSES_mapping or a region sheet, a column of a class, a target of Target_mapping (R gives its points NaN weights), or a weight is not a number >= 0. | Use the layout of the weights of the tool: one sheet per region, Target_mapping, CLASSES_mapping. |
+| CHK-WEIGHTS-RANGE | error | Predefined weights: the TNT charges of a severity type allocated to a weighted map go beyond the weight classes of CLASSES_mapping (R: no class, stops "column(s) not found: NA"). | Extend the classes to the cap of the severity, or lower the cap. |
+| CHK-YELT-MAP-POINT | error | Predefined weights (Terrorism): a row of the ELT of an area is at a point that is not in the map of the YELT area folder (R writes it without coordinates). | Give the YELT the area folder the ELT run used (empty: the copy kept by the ELT run). |
+| CHK-YELT-WEIGHT | error | Predefined weights (Terrorism): the map of an area has 2 points or fewer and target tags as WEIGHT; the weights of the targets are not computed for such a map, and R takes the tags as weights and stops in the simulation. | Give the points numbers as weights, add points to the map, or choose the equiprobable weighting. |
 
 ## Terrorism damage curves
 
@@ -194,9 +199,9 @@ weights per RunID; one column per area.
 | CHK-FREQ-VALUE | error | mean or var is not a number >= 0, the mean is 0, or var is 0 with a mean that is not a whole number. | Give the mean and variance of the number of events per year. |
 | CHK-FREQ-LAW | warning | var 0: the same number of events every year; or var below the mean: a Poisson law of that mean is used, the variance is not. | Check the variance. |
 | CHK-SEV-LAYOUT | error | A severity file is not two rows (uniform, then GPD) with the expected columns. | Use the layout of the template. |
-| CHK-SEV-VALUE | error | A parameter is not a number, the weights are not >= 0 summing to 1, the uniform min is above its max, beta <= 0, or the cap is not above mu. | Correct the parameters of the law. |
+| CHK-SEV-VALUE | error | A parameter is not a number, the weights are not >= 0 summing to 1, the uniform min is above its max, beta <= 0, xi = 0 (R gives NaN charges), or the cap is not above mu. | Correct the parameters of the law. |
 | CHK-SEV-JOIN | warning | The uniform part does not end at mu, where the GPD starts. | End the uniform part at mu. |
-| CHK-SEV-FLOOR | error | The severity floor (sheet YELT) is at or above the largest TNT charge of a severity type. | Lower the floor or raise the cap. |
+| CHK-SEV-FLOOR | error | The severity floor (sheet YELT) is at or above the largest TNT charge of a severity type: the cap, or the bound mu + beta / \|xi\| of the GPD when xi < 0 and lower. | Lower the floor, or raise the cap (or the bound of the GPD). |
 
 ## Clymene STEC LoB mapping
 
@@ -248,5 +253,7 @@ this tool (`run_info.json`).
 | CHK-CHAIN-VERSION | warning | The run was made by another version of the tool. | Run that step again if its method changed. |
 | CHK-CHAIN-AREAS | error | The area folder of the YELT is empty and the ELT run has no copy of its area folder. | Give the area folder of the YELT. |
 | CHK-CHAIN-AREA | error | An allocated area has no ELT in the ELT run. | Run the ELT with this area, or give it a weight of 0. |
+| CHK-CHAIN-FILE | error | The ELT file of an allocated area, recorded by the ELT run, is no longer in the ELT run folder. | Keep the ELT files in the ELT run folder as the run wrote them, or run the ELT again. |
+| CHK-CHAIN-LOBS | error | The ELTs of the allocated areas of a YELT do not have the same LoB columns (R stops: YELT-20). | The ELTs of a YELT come from one ELT run of the tool: run the ELT again with every area. |
 | CHK-CHAIN-TNT | error | The largest charge of a severity type is above the largest TNT charge of the ELT of an area. | Lower the cap of the severity file, or run the ELT with larger charges. |
 | CHK-CHAIN-LOB | error | A supplemented LoB has the name of a LoB of the ELTs. | Rename the supplemented LoB (e.g. `Supp_<name>`). |

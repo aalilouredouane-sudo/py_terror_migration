@@ -57,7 +57,8 @@ R_CASES = (
 GENEVA_MAP = ("V1,lon,lat,PROFILE,WEIGHT\n"
               "1,6.11,46.20,Neutral,_EDU_0.00625_TRA_0.006\n"
               "2,6.12,46.20,High,\n"
-              "3,6.13,46.21,Neutral,_BUS_0.01\n")
+              "3,6.13,46.21,Neutral,_BUS_0.01\n"
+              "4,6.14,46.21,Neutral,_GOV_0.002\n")      # GOV: weighted Over 600kg (WesternEurope)
 ALLOCATION_OK = "MACRO_zone,CHE,CHE\nArea,Geneva,Zurich\nSev_type,Terror,Terror\nRunID1,0.25,0.75\n"
 
 MAPPING_OK = ("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n"
@@ -346,7 +347,7 @@ class AreasTest(TraceableTestCase):
             yelt with weights summing to 0.6: exit 1, CHK-ALLOC-SUM; yelt Terrorism with the predefined
             weights and an area that is not a city: exit 1, CHK-AREA-CITY; elt and yelt with valid areas:
             no input error (the ELT step replaced by one that completes, exit 0: the import run is a stub without
-            exposure; the YELT not available yet, exit 3).
+            exposure; the YELT step too, the ELT run is a stub without ELTs).
         """
         cases = (
             ("elt", {"Geneva.csv": "lon,lat,PROFILE,WEIGHT\n6.1,46.2,Neutral,\n"}, "Equiprobable",
@@ -358,7 +359,7 @@ class AreasTest(TraceableTestCase):
              orchestration.EXIT_INPUT_ERRORS, {"CHK-AREA-CITY", "CHK-CHAIN-AREA"}),
             ("elt", {"Geneva.csv": GENEVA_MAP}, "Equiprobable", orchestration.EXIT_DONE, set()),
             ("yelt", {"Geneva.csv": GENEVA_MAP, "Zurich.csv": GENEVA_MAP, ALLOCATION_FILE: ALLOCATION_OK},
-             "Predefined weights", orchestration.EXIT_NOT_AVAILABLE, set()),
+             "Predefined weights", orchestration.EXIT_DONE, set()),
         )
         for number, (run_type, files, weighting, exit_expected, codes) in enumerate(cases, start=1):
             inputs = self.root / f"inputs_{number}"
@@ -383,7 +384,7 @@ class AreasTest(TraceableTestCase):
                          "clymene_mapping_file": "Clymene_LoB.csv", "weighting": weighting},
             })
             run_dir = self.root / f"run_{number}"
-            with mock.patch.dict(orchestration.STEPS, {"elt": completed_step}):
+            with mock.patch.dict(orchestration.STEPS, {"elt": completed_step, "yelt": completed_step}):
                 exit_code = orchestration.run(inputs, self.root, run_type, run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)

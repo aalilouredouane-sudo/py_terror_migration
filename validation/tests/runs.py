@@ -1,11 +1,12 @@
 """Run folders written for the tests of the inputs and of the chaining: an import or ELT run as the steps leave it.
 
-These folders hold only the run_info.json the steps write (tc/run/run_info.py), with the outputs the next runs read,
-not the exposure nor the ELT files: a test of the inputs that starts a run on them replaces its step with
-completed_step (the inputs are read and checked before the step).
+These folders hold the run_info.json the steps write (tc/run/run_info.py), with the outputs the next runs read, and
+an empty file for each ELT it records (CHK-CHAIN-FILE), not the exposure nor the ELTs: a test of the inputs that
+starts a run on them replaces its step with completed_step (the inputs are read and checked before the step).
 """
 
 from datetime import datetime
+from pathlib import Path
 
 from tc import __version__
 from tc.run.run_info import write_run_info
@@ -30,6 +31,11 @@ def write_run(folder, run_type, outputs=None, exit_code=0, identity=None, snapsh
     settings = _Settings({**IDENTITY, **(identity or {})}, outputs or {})
     write_run_info(folder, run_type, settings, exit_code, datetime(2027, 1, 15, 9, 0, 0), version,
                    snapshot=snapshot)
+    for area in (outputs or {}).get("areas", {}).values():
+        path = Path(area["file"])        # absolute: the files of another run (R's ELTs), left as they are
+        if not path.is_absolute() and not (folder / path).exists():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).touch()
     return folder
 
 

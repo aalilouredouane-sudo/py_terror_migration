@@ -224,8 +224,52 @@ PHASES = [
           "tc/elt/losses.py EventEngine / chunk_losses, tc/elt/table.py elt_table / write_elt, tc/elt/run.py",
           "ELT-005, ELT-006, BEN-007"),
      ]},
-    {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation.",
-     "python": [], "tests": [], "r_evidence": []},
+    {"id": 5, "name": "YELT", "branch": "phase-5-yelt", "scope": "Hazard, allocation, weights, simulation. Laws "
+     "of the hazard (TNT charge, number of events, correlation of the macro zones) and the source of the draws "
+     "(numpy PCG64 from a seed, or draws given by a test; R's generator is not reproduced).",
+     "python": ["tc/yelt/laws.py", "tc/yelt/draws.py", "validation/parity/dump_r_laws.R",
+                "tc/yelt/elts.py", "tc/inputs/weights.py", "tc/inputs/run_inputs.py (weights read for the YELT)",
+                "tc/common/layout.py (WEIGHTED_ELTS_DIR)", "tc/common/csv_format.py (fwrite_number with scipen 20)",
+                "validation/parity/dump_r_weights.R", "tc/yelt/simulation.py",
+                "tc/yelt/draws.py (streams, uniforms below 1)", "validation/parity/dump_r_yelt.R",
+                "tc/yelt/run.py", "tc/common/layout.py (YELT_DETAILS_DIR)", "tc/run/orchestration.py (step yelt)",
+                "tc/inputs/chaining.py (CHK-CHAIN-LOBS, CHK-CHAIN-FILE)", "validation/tests/yelt_cases.py",
+                "validation/parity/dump_r_yelt.R (plain: timed, draws not recorded)",
+                "validation/parity/run_tool_yelt.py",
+                "tc/inputs/weights.py (check_class_weights, point_class_weights moved from tc/yelt/elts.py)"],
+     "tests": _ids("YLT", [1, 3, 4, 5, 6, 7, 8, 9, 10]) + _ids("BEN", [8]),
+     "r_evidence": [
+         ("start/0 - inialization_variable.R p_sev, q_sev, q_freq; yelt/3 - random_loss_generatorF.R "
+          "reduce_correlation_matrix; yelt/3 - yelt_functions.R get_correlated_frequency, get_correlated_freq_sample",
+          "tc/yelt/laws.py, tc/yelt/draws.py", "YLT-001"),
+         ("yelt/3 - retreatement_yelt_first.R lines 17-45 (ELTs of the YELT read: NA LAT and duplicated rows "
+          "dropped, metric columns dropped, WEIGHT and PROFILE added) and 145-157 (area files); yelt/3 - "
+          "yelt_generation.R lines 6 (cities), 8-18 (weights) and 131-219 (weighting 0 or 1, class weights of the "
+          "maps, TNT_SECONDARY_FLOOR, Weighted_ELTs written)",
+          "tc/yelt/elts.py, tc/inputs/weights.py, tc/inputs/run_inputs.py", "YLT-003, YLT-004"),
+         ("headless/common.R line 44 and server.R line 9 (options(scipen = 20) of the R runs, seen by fwrite)",
+          "tc/common/csv_format.py fwrite_number", "ELT-004, YLT-003"),
+         ("yelt/3 - yelt_functions.R get_YELT (lines 95-462, linear interpolation) and get_sim_QT (lines 28-43), "
+          "called by yelt/3 - yelt_generation.R line 296 (seed 0)",
+          "tc/yelt/simulation.py, tc/yelt/draws.py", "YLT-005"),
+         ("run_yelt.R lines 150-247 (YELT step); yelt/3 - yelt_generation.R lines 107-113 (folder "
+          "YELT_full_size/Macro_Zones) and yelt/3 - yelt_functions.R get_YELT (KPI, 99.5 % scenario and simulated "
+          "correlation files of each macro zone)",
+          "tc/yelt/run.py, tc/run/orchestration.py", "YLT-006"),
+         ("the 46 YELT cases YLT-01 to YLT-46 of the R campaign (parameters and KPI files)",
+          "tc/yelt/run.py, tc/inputs/run_inputs.py, tc/inputs/chaining.py", "YLT-007"),
+         ("start/0 - inialization_variable.R q_freq, p_sev, q_sev; yelt/3 - yelt_functions.R get_YELT (numbers of "
+          "events, areas, charges, epicentres) and get_correlated_freq_sample (correlation of the countries)",
+          "tc/yelt/draws.py NumpyDraws, tc/yelt/simulation.py", "YLT-008"),
+         ("yelt/3 - yelt_functions.R get_sim_QT (mean yearly loss of each macro zone; KPI files of 16 R cases)",
+          "tc/yelt/simulation.py, tc/yelt/draws.py NumpyDraws", "YLT-009"),
+         ("yelt/3 - retreatement_yelt_first.R lines 17-45, yelt/3 - yelt_generation.R lines 4-58 and 131-219, "
+          "yelt/3 - yelt_functions.R get_YELT on the ELTs of a real entity (500,000 years)",
+          "tc/yelt/run.py", "BEN-008"),
+         ("yelt/3 - yelt_functions.R get_YELT (cut of the charges on the weight classes, epicentres among the points "
+          "of weight > 0): stops of R on a class without weighted point and on charges beyond the classes",
+          "tc/inputs/weights.py check_class_weights", "YLT-010"),
+     ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
      "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},
     {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "

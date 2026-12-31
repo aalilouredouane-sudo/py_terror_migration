@@ -124,7 +124,7 @@ SECTIONS = {
          replaced(1), "main.py, tc/inputs/parameters.py, tc/run/orchestration.py",
          "parameters.xlsx (sheet YELT); law of each fitted LoB from the distributions file (decision of 2026-12-25)"),
         (150, 247, "global variables of the Shiny server, sourcing of the YELT scripts", replaced(5),
-         "tc/simulation/run.py", "hl_persist works around the rm(list=ls()) of report_downsizing.R: not needed"),
+         "tc/yelt/run.py", "hl_persist works around the rm(list=ls()) of report_downsizing.R: not needed"),
         (248, 436, "supplementation: tab and button of the Shiny server, replayed", replaced(7),
          "tc/supplementation/run.py", "one call instead of the replay of the Shiny events"),
     ],
@@ -144,7 +144,8 @@ SECTIONS = {
     ],
     "start/0 - inialization_variable.R": [
         (1, 15, "global options and constants: metric names, decimal mark, catfile_target_size = 50 000",
-         planned(5), "tc/common/constants.py", "catfile size fixed at 50 000 becomes a check (YELT-21)"),
+         planned(6), "-", "catfile size used by the downsizing; the simulated years are already checked against it "
+         "(CHK-PARAM-RANGE: multiple of 50,000, YELT-21)"),
         (16, 219, "functions only (see the functions)", planned(5), "-", ""),
     ],
     "start/0 - functions_load_gross_clymene_exposure.R": [
@@ -242,11 +243,17 @@ SECTIONS = {
          "RFD-001, RFD-002"),
         (16, 20, "ELT files listed; entity, peril, currency and area cut out of their names", replaced(1),
          "tc/inputs/chaining.py (run_info.json of the ELT run)", "YELT-26; CHN-001 to CHN-004"),
-        (21, 62, "ELTs read, WEIGHT / PROFILE added, segment and LoB columns", planned(5), "tc/simulation/inputs.py",
-         "YELT-20: ELT columns must match"),
+        (21, 45, "ELTs read: NA LAT and duplicated rows dropped, metric columns dropped, WEIGHT / PROFILE added",
+         migrated(5), "tc/yelt/elts.py read_yelt_elt", "YLT-003, YLT-004; only the allocated areas are read"),
+        (46, 62, "segment and LoB columns of the YELT", planned(6), "-",
+         "segments of the catfiles; YELT-20: ELT columns must match (CHK-CHAIN-LOBS, phase 5)"),
         (63, 87, "areas copied to the outputs, per AoC step", DECISION, "-", AOC),
-        (88, 100, "ELTs copied to the outputs (Central)", planned(5), "tc/simulation/inputs.py", ""),
-        (101, 160, "areas of the AoC step 2 (old weights, new maps)", DECISION, "-", AOC),
+        (88, 100, "ELTs copied to the outputs (Central)", replaced(5), "tc/yelt/run.py, tc/inputs/chaining.py",
+         "the YELT run reads the ELTs in the ELT run it names in run_info.json, without a copy; CHK-CHAIN-FILE "
+         "if an ELT file left that folder"),
+        (101, 144, "areas of the AoC step 2 (old weights, new maps)", DECISION, "-", AOC),
+        (145, 160, "area files read (read.csv, upper-case column names)", migrated(5),
+         "tc/inputs/areas.py (read as the ELT run), tc/yelt/elts.py", "ARE-001; YLT-003, YLT-004"),
     ],
     "yelt/3 -load_hazard_generators.R": [
         (1, 68, "hazard of the AoC steps 4 and 5", DECISION, "-", AOC),
@@ -256,16 +263,24 @@ SECTIONS = {
     "yelt/3 - yelt_generation.R": [
         (1, 5, "allocation of the areas read", replaced(1), "tc/inputs/areas.py (read_allocation)",
          "read as R (ARE-001), checked before the run: CHK-ALLOC-* (ARE-003)"),
-        (6, 59, "weight referential, allocation of the areas to the RunIDs and macro zones", planned(5),
-         "tc/simulation/allocation.py", "MatchPersoFunction: exact float match of cut_area"),
+        (6, 18, "cities referential, weights file (or WEIGHTS_DISTRIBUTION of www) read, class names",
+         migrated(5), "tc/inputs/weights.py, tc/inputs/run_inputs.py",
+         "YLT-003, YLT-004; the weights file is checked (CHK-WEIGHTS-FILE)"),
+        (19, 59, "allocation of the areas to the RunIDs and macro zones (area_program)", migrated(1),
+         "tc/inputs/areas.py Allocation.zones", "ARE-001; MatchPersoFunction: exact float match of cut_area"),
         (60, 99, "input parameters saved per AoC step", DECISION, "-", AOC),
-        (100, 130, "constants (number of trials, return periods), output folders", planned(5),
-         "tc/simulation/run.py", ""),
-        (131, 220, "weighting 0 (equiprobable) and 1 (weights of the OSM referential)", planned(5),
-         "tc/simulation/weights.py", ""),
+        (100, 113, "constants (number of trials, return periods), folder YELT_full_size/Macro_Zones", migrated(5),
+         "tc/yelt/run.py, tc/common/layout.py YELT_DETAILS_DIR",
+         "details/yelt_full_size of the run folder (YLT-006); N_trials only served the disabled sensitivities"),
+        (114, 130, "folder YELT_downsized_final", planned(6), "tc/yelt/run.py", ""),
+        (131, 220, "weighting 0 (equiprobable) and 1 (weights of the OSM referential), Weighted_ELTs written",
+         migrated(5), "tc/yelt/elts.py weight_elt / write_weighted_elt",
+         "YLT-003, YLT-004; whole-code target match, CHK-YELT-MAP-POINT, CHK-AREA-NO-WEIGHT"),
         (221, 289, "weighting 2 (from the area profiles)", DECISION, "-", "DEC-01: does not work (YELT-11 / YELT-12)"),
-        (290, 324, "YELT simulated (seed 0), convergence seeds disabled, ELT columns cleaned", planned(5),
-         "tc/simulation/yelt.py", "the 9 convergence seeds stay out (decision of 2026-12-25)"),
+        (290, 305, "YELT simulated (seed 0), convergence seeds disabled", migrated(5), "tc/yelt/simulation.py",
+         "YLT-005; the 9 convergence seeds stay out (decision of 2026-12-25)"),
+        (306, 324, "ELT columns cleaned, LoBs of the catfiles", migrated(5), "tc/inputs/chaining.py elt_lobs",
+         "LoBs recorded by the ELT run (run_info.json), CHK-CHAIN-LOBS (YELT-20)"),
     ],
     "yelt/3 - yelt_functions.R": [
         (1, 462, "functions only (see the functions)", planned(5), "-", ""),
@@ -413,9 +428,10 @@ FUNCTIONS = {
     ("start/0 - inialization_variable.R", "usePackage"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "Summary_of_Input_parameters.addNew"): (
         DEAD, "-", "overwritten by the copy of supplementation/3 - generalfunctions.R, sourced later"),
-    ("start/0 - inialization_variable.R", "p_sev"): (planned(5), "tc/hazard/severity.py", "cdf of the TNT mixture"),
-    ("start/0 - inialization_variable.R", "q_sev"): (planned(5), "tc/hazard/severity.py",
-                                                     "quantile of the TNT mixture (uniform + GPD), floor and cap"),
+    ("start/0 - inialization_variable.R", "p_sev"): (migrated(5), "tc/yelt/laws.py (p_sev)",
+                                                     "cdf of the TNT mixture; YLT-001"),
+    ("start/0 - inialization_variable.R", "q_sev"): (migrated(5), "tc/yelt/laws.py (q_sev)",
+                                                     "quantile of the TNT mixture (uniform + GPD), cap; YLT-001"),
     ("start/0 - inialization_variable.R", "r_sev"): (replaced(1), "tc/inputs/hazard.py",
                                                      "used by R to test the severity file: its values are checked instead "
                                                      "(CHK-SEV-*)"),
@@ -423,7 +439,8 @@ FUNCTIONS = {
     ("start/0 - inialization_variable.R", "OEP_inv_"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "fit.MME.nbinom"): (
         DEAD, "-", "overwritten by the copy of supplementation/3 - fit_frequency.R, sourced later"),
-    ("start/0 - inialization_variable.R", "q_freq"): (planned(5), "tc/hazard/frequency.py", "Poisson / negative binomial"),
+    ("start/0 - inialization_variable.R", "q_freq"): (migrated(5), "tc/yelt/laws.py (q_freq)",
+                                                      "fixed / Poisson / negative binomial; YLT-001"),
     ("start/0 - inialization_variable.R", "p_freq"): (DEAD, "-", ""),
     ("start/0 - inialization_variable.R", "r_freq"): (replaced(1), "tc/inputs/hazard.py",
                                                       "used by R to test the frequency file: its values are checked "
@@ -518,14 +535,21 @@ FUNCTIONS = {
         "one copy for the Central run (line 1067), 7 for the AoC steps (not migrated); ELT-002"),
 
     # yelt/3 - yelt_functions.R
-    ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (planned(5), "tc/simulation/allocation.py", ""),
+    ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (migrated(1), "tc/inputs/areas.py Allocation.zones",
+                                                           "ARE-001"),
     ("yelt/3 - yelt_functions.R", "get_spline"): (DECISION, "-", "DEC-03: spline interpolation not migrated"),
-    ("yelt/3 - yelt_functions.R", "get_sim_QT"): (planned(6), "tc/downsizing/metrics.py", "99.5 % scenario"),
-    ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (planned(5), "tc/hazard/frequency.py", "correlated macro zones"),
-    ("yelt/3 - yelt_functions.R", "get_correlated_freq_sample"): (planned(5), "tc/hazard/frequency.py", ""),
+    ("yelt/3 - yelt_functions.R", "get_sim_QT"): (migrated(5), "tc/yelt/simulation.py kpi, MacroZoneYelt",
+                                                   "mean, 99.5 % scenario, tail mean; YLT-005"),
+    ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (
+        migrated(5), "tc/yelt/laws.py (FrequencyCorrelation, simulated_correlation)",
+        "correlated macro zones, merged countries, simulated correlation; YLT-001"),
+    ("yelt/3 - yelt_functions.R", "get_correlated_freq_sample"): (
+        migrated(5), "tc/yelt/laws.py (FrequencyCorrelation.uniforms), tc/yelt/draws.py",
+        "normals drawn by the source of draws; YLT-001"),
     ("yelt/3 - yelt_functions.R", "get_YELT"): (
-        planned(5), "tc/simulation/yelt.py",
-        "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold"),
+        migrated(5), "tc/yelt/simulation.py simulate",
+        "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, "
+        "threshold; YLT-005 (R's draws given); files written in phase 5 part 4"),
 
     # yelt/3 - random_loss_generatorF.R
     ("yelt/3 - random_loss_generatorF.R", "get_multiline_losses"): (replaced(7), "tc/supplementation/simulation.py", ""),
@@ -537,7 +561,8 @@ FUNCTIONS = {
     ("yelt/3 - random_loss_generatorF.R", "get_correlated_sample"): (
         replaced(7), "tc/supplementation/simulation.py (multiline)", "Gaussian copula"),
     ("yelt/3 - random_loss_generatorF.R", "reduce_correlation_matrix"): (
-        planned(5), "tc/hazard/correlation.py", "used by the frequency correlation and the supplementation"),
+        migrated(5), "tc/yelt/laws.py (frequency_correlation)",
+        "frequency correlation; YLT-001. The supplementation (phase 7) checks its matrix in tc/inputs/supplementation.py"),
     ("yelt/3 - random_loss_generatorF.R", "new_maps_old_weight"): (DECISION, "-", AOC + " (step 2 only)"),
 
     # yelt/3 - report_downsizing_functions.R

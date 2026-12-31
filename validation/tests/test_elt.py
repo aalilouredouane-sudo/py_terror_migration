@@ -488,7 +488,8 @@ class EltTableTest(EltTestCase):
             fixed or scientific as fwrite chooses, and the WEIGHT and PROFILE of a Terrorism map as R reads them
             (read.csv) then writes them; the numbers also go through 15 digits as in R (fwrite then fread of its
             temporary files) before the duplicates and the order.
-        Source: R 3.5.2 data.table 1.12.8 fwrite and read.csv (validation/parity/dump_r_fwrite.R) on 37,000 doubles
+        Source: R 3.5.2 data.table 1.12.8 fwrite and read.csv (validation/parity/dump_r_fwrite.R, with the
+            options(scipen = 20) of every run of the R tool, headless/common.R line 44) on 37,000 doubles
             (16,000 of at most 15 significant digits: integers, amounts in cents up to 1e12, coordinates of 6 digits,
             powers of ten, halves, 1e15, 1e16; 21,000 of 17 digits: every magnitude from 1e-300 to 1e300, ratios,
             coordinates, losses) and on a map whose WEIGHT holds numbers, empty and NA values; the tool:
@@ -497,7 +498,8 @@ class EltTableTest(EltTestCase):
             one unit of its 15th digit of R's text (relative 1e-14: fwrite computes that digit in long double and
             rounds about 3 % of them the other way, which the tool does not reproduce: tiny gaps from R's arithmetic are
             accepted, not reproduced), at least 90 % of them the same text; WEIGHT and PROFILE as R writes them; the texts of a
-            WEIGHT of target tags kept, an empty one written "" (character column), as the R reference ELTs.
+            WEIGHT of target tags kept, an empty one written "" (character column), as the R reference ELTs;
+            200000 written 200000 (not 2e+05) as in the ELT of the R reference (frozen gas leak ELT of Zurich).
         """
         self.require_r()
         rng = np.random.default_rng(SEED)
@@ -538,6 +540,8 @@ class EltTableTest(EltTestCase):
         table = pd.read_csv(area, dtype=str, keep_default_na=False)
         ours = [f"{weight},{profile}" for weight, profile in zip(r_column(table["WEIGHT"]), r_column(table["PROFILE"]))]
         self.check_equal("WEIGHT and PROFILE of a map with numbers, empty and NA values", ours, r_area)
+        self.check_equal("200000 as in the gas leak ELT of Zurich of the R reference (scipen 20)",
+                         fwrite_number(200000.0), "200000")
         self.check_equal("WEIGHT of target tags and empty: texts, empty written \"\"",
                          r_column(["_EDU_0.00625_TRA_0.006", "", "_TRA_0.0041"]), ["_EDU_0.00625_TRA_0.006", '""',
                                                                                    "_TRA_0.0041"])

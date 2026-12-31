@@ -4,6 +4,7 @@ import csv
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from paths import PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR, WARNING, IssueLog
@@ -12,7 +13,7 @@ from tc.inputs.catfile_mapping import check_mapping_lobs, read_catfile_mapping
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import write_elt_run
+from tests.runs import completed_step, write_elt_run
 from tests.test_areas import ALLOCATION_OK, GENEVA_MAP
 
 MAPPING_FILE = "Mapping_Clymene_STECLoB.csv"
@@ -175,11 +176,12 @@ class CatfileMappingTest(TraceableTestCase):
         Purpose: the mapping is checked when the YELT starts, not after the simulation.
         Source: tc/inputs/run_inputs.py; exit codes of tc/run/orchestration.py.
         Expected: mapping without its Clymene LoB column: exit 1, CHK-MAP-COLUMNS in input_checks.csv; valid
-            mapping: no input error, exit 3 (step not available yet).
+            mapping: no input error, exit 0 (the YELT step replaced by one that completes: the ELT run is a stub
+            without ELTs).
         """
         for number, (text, exit_expected, codes) in enumerate((
                 ("LobSTEC,Segment,Entity\nGS,Property,E\n", orchestration.EXIT_INPUT_ERRORS, {"CHK-MAP-COLUMNS"}),
-                (HEADER + "GS,Property,E,N,B,L,K1\n", orchestration.EXIT_NOT_AVAILABLE, set())), start=1):
+                (HEADER + "GS,Property,E,N,B,L,K1\n", orchestration.EXIT_DONE, set())), start=1):
             inputs = self.root / f"inputs_{number}"
             for folder in ("hazard", "areas"):
                 (inputs / folder).mkdir(parents=True)
@@ -198,7 +200,8 @@ class CatfileMappingTest(TraceableTestCase):
                          "clymene_mapping_file": MAPPING_FILE},
             })
             run_dir = self.root / f"run_{number}"
-            exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
+            with mock.patch.dict(orchestration.STEPS, {"yelt": completed_step}):
+                exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)
                           if row["severity"] == ERROR and row["code"] != "RUN-NOT-AVAILABLE"}

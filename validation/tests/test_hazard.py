@@ -4,6 +4,7 @@ import csv
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from paths import PARITY_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR, WARNING, IssueLog
@@ -13,7 +14,7 @@ from tc.inputs.hazard import check_hazard_links, read_frequency, read_hazard, re
 from tc.inputs.parameters import build_parameters_workbook
 from tc.run import orchestration
 from tests.evidence import TraceableTestCase
-from tests.runs import write_elt_run
+from tests.runs import completed_step, write_elt_run
 from tests.test_areas import MAPPING_OK
 
 # Hazard folders of the R test inputs read by R and by the tool (HAZ-001).
@@ -167,7 +168,9 @@ class HazardTest(TraceableTestCase):
         Source: start/0 - inialization_variable.R p_sev / q_sev (row 1 uniform, row 2 GPD capped at b1, weights
             in size), README of the R test inputs (hazard file format).
         Expected: the mixture, uniform only, GPD only (industrial, uniform bounds 0-2 unused) give no issue; each
-            wrong file gives exactly its check and severity (table in the test).
+            wrong file gives exactly its check and severity (table in the test), xi = 0 an error (R: NaN charges,
+            decided 2026-12-30); the largest charge is the cap, the bound mu + beta / |xi| when xi < 0 and lower,
+            the uniform max without GPD part.
         """
         header = '"","sev_param1","sev_param2","sev_param3","size","b1"\n'
         valid = (("mixture", SEVERITY), ("uniform only", header + '"1",0,250,NA,1,NA\n"2",NA,250,NA,0,NA\n'),
@@ -184,6 +187,8 @@ class HazardTest(TraceableTestCase):
             ("beta 0", header + '"1",0,250,NA,0.7,NA\n"2",0.8,250,0,0.3,20001\n', ("CHK-SEV-VALUE", ERROR)),
             ("cap below mu", header + '"1",0,250,NA,0.7,NA\n"2",0.8,250,150,0.3,200\n', ("CHK-SEV-VALUE", ERROR)),
             ("GPD xi missing", header + '"1",0,250,NA,0.7,NA\n"2",NA,250,150,0.3,20001\n', ("CHK-SEV-VALUE", ERROR)),
+            ("GPD xi 0 (R: NaN charges)", header + '"1",0,250,NA,0.7,NA\n"2",0,250,150,0.3,20001\n',
+             ("CHK-SEV-VALUE", ERROR)),
             ("uniform ends before mu", header + '"1",0,200,NA,0.7,NA\n"2",0.8,250,150,0.3,20001\n',
              ("CHK-SEV-JOIN", WARNING)),
             ("one row", header + '"1",0,250,NA,1,NA\n', ("CHK-SEV-LAYOUT", ERROR)),
@@ -194,6 +199,15 @@ class HazardTest(TraceableTestCase):
             log = IssueLog()
             read_severity(self.write("MM_X_Severity_Terror.csv", text), log)
             self.check_equal(f"{label}: checks", [(issue.code, issue.severity) for issue in log.issues], [expected])
+        largest = (("mixture: the cap", SEVERITY, 20001.0),
+                   ("xi < 0: the bound 250 + 100 / 0.2 below the cap", header + '"1",0,250,NA,0.7,NA\n'
+                    '"2",-0.2,250,100,0.3,20001\n', 750.0),
+                   ("xi < 0: the cap below the bound", header + '"1",0,250,NA,0.7,NA\n"2",-0.2,250,100,0.3,600\n',
+                    600.0),
+                   ("uniform only: its max", header + '"1",0,250,NA,1,NA\n"2",NA,250,NA,0,NA\n', 250.0))
+        for label, text, expected in largest:
+            severity = read_severity(self.write("MM_X_Severity_Terror.csv", text), IssueLog())
+            self.check_equal(f"largest charge, {label}", severity.largest_charge, expected)
 
         folder = self.root / "two_files"
         folder.mkdir()
@@ -214,7 +228,8 @@ class HazardTest(TraceableTestCase):
             split on "_") is the one of R.
         Source: hazard and area folders of the R test cases (o_r_terrorism_shiny_deletion/inputs), R campaign
             final_20261226 (results.csv): YLT-01, 05, 07, 08, 09, 12, 15, 18, 45; KNOWN_ISSUES.md YELT-16 to 18.
-        Expected: the errors of each case are exactly those of R_CASES.
+        Expected: the errors of each case are exactly those of R_CASES; with a GPD of xi < 0 (charges up to
+            mu + beta / |xi| = 750 kg), CHK-SEV-FLOOR from a floor of 750 kg (decided 2026-12-30), none at 700 kg.
         """
         for hazard_folder, area_folder, floor, r_behaviour, expected in R_CASES:
             log = IssueLog()
@@ -223,6 +238,19 @@ class HazardTest(TraceableTestCase):
             check_hazard_links(hazard, allocation, floor, log)
             self.check_equal(f"{hazard_folder} with {area_folder}, floor {floor} (R: {r_behaviour}): errors",
                              log.codes(ERROR), expected)
+        # GPD with xi < 0: charges up to mu + beta / |xi| = 750 kg; above, R's p_sev of the floor is NaN and R draws
+        # NaN charges without message
+        folder = self.root / "xi_negative"
+        folder.mkdir()
+        (folder / "MM_FAKE_Frequency_CHE.csv").write_text(FREQUENCY, encoding="utf-8")
+        (folder / "MM_FAKE_Severity_Terror.csv").write_text(
+            '"","sev_param1","sev_param2","sev_param3","size","b1"\n"1",0,250,NA,0.7,NA\n"2",-0.2,250,100,0.3,20001\n',
+            encoding="utf-8")
+        allocation = read_allocation(R_TEST_INPUTS / "terrorism/areas", IssueLog())
+        for floor, expected in ((700, set()), (750, {"CHK-SEV-FLOOR"}), (800, {"CHK-SEV-FLOOR"})):
+            log = IssueLog()
+            check_hazard_links(read_hazard(folder, log), allocation, floor, log)
+            self.check_equal(f"GPD xi -0.2 (bound 750 kg), floor {floor} kg: errors", log.codes(ERROR), expected)
 
     def test_run_stops_on_hazard_errors(self):
         """[HAZ-005] A YELT run reads the hazard before the step and stops on its errors
@@ -231,8 +259,8 @@ class HazardTest(TraceableTestCase):
             parameters.xlsx.
         Source: tc/inputs/run_inputs.py; exit codes of tc/run/orchestration.py.
         Expected: severity type of the allocation without severity file: exit 1, CHK-HAZARD-SEVTYPE; Terrorism
-            default floor 250 kg with a uniform law 0-250 kg only: exit 1, CHK-SEV-FLOOR; valid hazard: exit 3
-            (step not available yet), no input error.
+            default floor 250 kg with a uniform law 0-250 kg only: exit 1, CHK-SEV-FLOOR; valid hazard: no input
+            error, exit 0 (the YELT step replaced by one that completes: the ELT run is a stub without ELTs).
         """
         uniform_only = ('"","sev_param1","sev_param2","sev_param3","size","b1"\n"1",0,250,NA,1,NA\n'
                         '"2",NA,250,NA,0,NA\n')
@@ -242,7 +270,7 @@ class HazardTest(TraceableTestCase):
             ({"MM_X_Frequency_CHE.csv": FREQUENCY, "MM_X_Severity_Terror.csv": uniform_only},
              orchestration.EXIT_INPUT_ERRORS, {"CHK-SEV-FLOOR"}),
             ({"MM_X_Frequency_CHE.csv": FREQUENCY, "MM_X_Severity_Terror.csv": SEVERITY},
-             orchestration.EXIT_NOT_AVAILABLE, set()),
+             orchestration.EXIT_DONE, set()),
         )
         for number, (files, exit_expected, codes) in enumerate(cases, start=1):
             inputs = self.root / f"inputs_{number}"
@@ -259,7 +287,8 @@ class HazardTest(TraceableTestCase):
                          "clymene_mapping_file": "Clymene_LoB.csv"},
             })
             run_dir = self.root / f"run_{number}"
-            exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
+            with mock.patch.dict(orchestration.STEPS, {"yelt": completed_step}):
+                exit_code = orchestration.run(inputs, self.root, "yelt", run_dir=run_dir)
             with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
                 errors = {row["code"] for row in csv.DictReader(handle)
                           if row["severity"] == ERROR and row["code"] != "RUN-NOT-AVAILABLE"}

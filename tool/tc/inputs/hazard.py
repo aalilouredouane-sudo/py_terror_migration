@@ -28,15 +28,17 @@ the tool reads both by column name. Every problem is added to the IssueLog:
     CHK-FREQ-LAW          var 0 (fixed number of events) or 0 < var < mean (Poisson, var not used) (warnings)
     CHK-SEV-LAYOUT        a severity file is not two rows with the columns sev_param1..3, size, b1
     CHK-SEV-VALUE         a value of the law used is empty or not a number; weights negative or not summing to
-                          1; uniform min above max; GPD beta <= 0; cap not above mu
+                          1; uniform min above max; GPD beta <= 0; GPD xi = 0 (R's formulas divide by xi: every
+                          charge of the GPD part NaN, without message); cap not above mu
     CHK-SEV-JOIN          uniform and GPD both used, the uniform does not end at mu (warning: R takes the
                           uniform part up to mu for the floor)
     CHK-HAZARD-ZONE       a macro zone of the allocation has no frequency file (R stops: YELT-18)
     CHK-HAZARD-SEVTYPE    a severity type of the allocation has no severity file (R stops)
     CHK-HAZARD-UNUSED     a frequency or severity file not used by the allocation (warning)
-    CHK-SEV-FLOOR         the severity floor is at or above the largest TNT charge of a severity type (cap, or
-                          uniform max without GPD): above, R stops (YELT-17, test YLT-12); equal, every event
-                          gets the largest charge
+    CHK-SEV-FLOOR         the severity floor is at or above the largest TNT charge of a severity type (cap, the
+                          bound mu + beta / |xi| of the GPD if xi < 0 and lower, or uniform max without GPD):
+                          above the cap, R stops (YELT-17, test YLT-12); above the bound of a GPD with xi < 0, R
+                          draws NaN charges without message; equal, every event gets the largest charge
 """
 
 import math
@@ -85,8 +87,11 @@ class Severity:
 
     @property
     def largest_charge(self):
-        """Largest TNT charge drawn: the cap with a GPD part, else the end of the uniform part."""
-        return self.cap if self.gpd_weight > 0 else self.uniform_max
+        """Largest TNT charge drawn: with a GPD part the cap, or the bound mu + beta / |xi| of the GPD when xi < 0
+        and it is lower; else the end of the uniform part."""
+        if self.gpd_weight > 0:
+            return min(self.cap, self.mu - self.beta / self.xi) if self.xi < 0 else self.cap
+        return self.uniform_max
 
 
 @dataclass
@@ -211,6 +216,11 @@ def read_severity(path, log):
         log.error("CHK-SEV-VALUE", f"GPD beta must be > 0: {beta:g}", path.name, "line 3, column sev_param3",
                   hint="row 2: sev_param1 = xi, sev_param2 = mu, sev_param3 = beta")
         ok = False
+    if gpd_weight > 0 and xi == 0:
+        log.error("CHK-SEV-VALUE", "GPD xi must not be 0: R's GPD formulas divide by xi and every charge of the GPD "
+                  "part would be NaN", path.name, "line 3, column sev_param1",
+                  hint="row 2: sev_param1 = xi (e.g. 0.8); a small value such as 0.001 is close to the exponential law")
+        ok = False
     if gpd_weight > 0 and cap <= mu:
         log.error("CHK-SEV-VALUE", f"the cap {cap:g} must be above mu {mu:g}", path.name, "line 3, column b1",
                   hint="b1 is the largest TNT charge drawn (kg)")
@@ -286,4 +296,5 @@ def check_hazard_links(hazard, allocation, severity_floor, log, folder_name=""):
                       else "R stops (YELT-17, test YLT-12)")
             log.error("CHK-SEV-FLOOR", f"the severity floor {severity_floor:g} kg is at or above the largest TNT charge "
                       f"{severity.largest_charge:g} kg of {name}: {effect}",
-                      severity.file.name, hint="lower the severity floor (sheet YELT) or raise the cap b1")
+                      severity.file.name, hint="lower the severity floor (sheet YELT), or raise the cap b1 (or the "
+                      "bound mu + beta / |xi| of the GPD when xi < 0)")
