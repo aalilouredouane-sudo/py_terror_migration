@@ -1,7 +1,7 @@
 # The YELT simulated by the R tool, with every draw R made, for the parity of tc/yelt/simulation.py (YLT-005).
 #
 # Usage (R 3.5.2):
-#   Rscript dump_r_yelt.R <R tool folder> <cases.csv> <output folder>
+#   Rscript dump_r_yelt.R <R tool folder> <cases.csv> <output folder> [plain]
 #
 # cases.csv: case, peril_type (TE or CF), weighting (0 or 1), elt_folder, area_folder, hazard_folder,
 # weights_file (empty: www/WEIGHTS_DISTRIBUTION.xlsx), years, severity_floor, dqr_factor, materiality,
@@ -21,7 +21,9 @@
 #   zone_<k>.csv, kpi.csv          the table of the k-th macro zone given to get_sim_QT and its KPI (k, mean,
 #                                  var, tvar, scenario year), in the order R simulates them
 #   methods.csv, error.txt         weight method of each area; the error R stops with
+#   seconds.csv                    seconds from the reading of the ELTs to the end of get_YELT
 # and the files R writes itself in YELT_full_size (KPI, scenario detail, simulated correlation).
+# With "plain" (benchmark BEN-008): the draws are not recorded and only seconds.csv and R's own files are written.
 
 suppressMessages({
   library(data.table)
@@ -33,7 +35,8 @@ suppressMessages({
 
 options(scipen = 20)          # as every run of the R tool (headless/common.R line 44, server.R line 9)
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) != 3) stop("usage: Rscript dump_r_yelt.R <R tool> <cases.csv> <output folder>")
+if (!length(args) %in% c(3, 4)) stop("usage: Rscript dump_r_yelt.R <R tool> <cases.csv> <output folder> [plain]")
+plain <- length(args) == 4 && args[4] == "plain"
 app_dir <- args[1]
 cases <- fread(args[2], colClasses = "character")
 out_dir <- args[3]
@@ -96,20 +99,22 @@ write_hex <- function(table, path) {
 recorded_u <- list()
 recorded_n <- list()
 recorded_zones <- list()
-runif <- function(n, min = 0, max = 1) {
-  u <- stats::runif(n)
-  recorded_u[[length(recorded_u) + 1]] <<- u
-  min + (max - min) * u
-}
-rnorm <- function(n, mean = 0, sd = 1) {
-  z <- stats::rnorm(n)
-  recorded_n[[length(recorded_n) + 1]] <<- z
-  mean + sd * z
-}
-get_sim_QT <- function(CF, percentile = 0.995) {
-  result <- tool_get_sim_QT(CF, percentile)
-  recorded_zones[[length(recorded_zones) + 1]] <<- list(table = copy(CF), kpi = result)
-  result
+if (!plain) {
+  runif <- function(n, min = 0, max = 1) {
+    u <- stats::runif(n)
+    recorded_u[[length(recorded_u) + 1]] <<- u
+    min + (max - min) * u
+  }
+  rnorm <- function(n, mean = 0, sd = 1) {
+    z <- stats::rnorm(n)
+    recorded_n[[length(recorded_n) + 1]] <<- z
+    mean + sd * z
+  }
+  get_sim_QT <- function(CF, percentile = 0.995) {
+    result <- tool_get_sim_QT(CF, percentile)
+    recorded_zones[[length(recorded_zones) + 1]] <<- list(table = copy(CF), kpi = result)
+    result
+  }
 }
 
 for (k in seq_len(nrow(cases))) {
@@ -135,6 +140,7 @@ for (k in seq_len(nrow(cases))) {
   recorded_u <- list()
   recorded_n <- list()
   recorded_zones <- list()
+  started <- proc.time()[["elapsed"]]
   outcome <- tryCatch({
     eval_lines(first[17:45])
     eval_lines(first[145:157])
@@ -148,6 +154,11 @@ for (k in seq_len(nrow(cases))) {
       result <- get_YELT(area_program, YELT_trial_full_size, Stoch_loss_tables, DQR_factor, Mode = "YELT", seed = 0)))
     NULL
   }, error = function(e) conditionMessage(e))
+  fwrite(data.table(seconds = proc.time()[["elapsed"]] - started), file.path(global_output, "seconds.csv"))
+  if (plain) {
+    if (!is.null(outcome)) writeLines(outcome, file.path(global_output, "error.txt"))
+    next
+  }
   fwrite(data.table(value = hex(unlist(recorded_u))), file.path(global_output, "uniforms.csv"))
   fwrite(data.table(value = hex(unlist(recorded_n))), file.path(global_output, "normals.csv"))
   if (!is.null(outcome)) {

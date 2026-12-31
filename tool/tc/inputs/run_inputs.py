@@ -31,7 +31,7 @@ from tc.inputs.hazard import check_hazard_links, read_hazard
 from tc.inputs.ofiles import check_ofile_columns, find_ofiles, read_notus_cube
 from tc.inputs.parameters import ELT_SHEET, GENERAL_SHEET, IMPORT_SHEET, SUPPLEMENTATION_SHEET, YELT_SHEET
 from tc.inputs.supplementation import read_supplementation
-from tc.inputs.weights import read_weights_file, referential_weights
+from tc.inputs.weights import check_class_weights, read_weights_file, referential_weights
 from tc.vulnerability.tables import vulnerability_tables
 
 PREDEFINED_WEIGHTS = 1                 # value of the weighting choice "Predefined weights"
@@ -104,6 +104,9 @@ def load_run_inputs(settings, referentials, log):
             if data.get("allocation") is not None:
                 check_hazard_links(hazard, data["allocation"], settings.get(YELT_SHEET, "severity_floor"), log,
                                    hazard_folder.name)
+                if data.get("areas") is not None and data.get("weights") is not None:
+                    check_class_weights(data["allocation"], data["areas"], lists["cities"], data["weights"], hazard,
+                                        settings.get(YELT_SHEET, "severity_floor"), log)
         mapping_file = settings.get(YELT_SHEET, "clymene_mapping_file")
         if mapping_file is not None:
             data["catfile_mapping"] = read_catfile_mapping(mapping_file, log)

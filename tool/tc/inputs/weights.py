@@ -16,6 +16,10 @@ Checks (every problem is added to the IssueLog):
                           their columns; no region sheet; a region sheet without the Targets column or a class
                           column; a weight empty, not a number or negative; a target of Target_mapping missing
                           from a region sheet (R gives the points of this target NaN weights)
+    CHK-WEIGHTS-RANGE     the TNT charges of a severity type allocated to a weighted map go beyond the weight
+                          classes (R: no class, stops "column(s) not found: NA")
+    CHK-AREA-CLASS-WEIGHT a weight class the charges of an area reach has no point of weight > 0 in its map (no
+                          target of the map has a weight in this class; R stops "invalid number of intervals")
 """
 
 from dataclasses import dataclass
@@ -165,3 +169,72 @@ def read_weights_file(path, log):
         return TargetWeights(classes, bounds, targets, regions, name) if ok else None
     finally:
         workbook.close()
+
+
+def point_class_weights(area, weights, region):
+    """(class weights of each point of a map: array points x classes, True when a known target is in the map).
+
+    R yelt/3 - yelt_generation.R lines 161-191: for each code of the region (sorted), the points whose tags hold it
+    get importance x weights of the code added, in that order (the same additions as R)."""
+    codes, matrix = weights.target_matrix(region)
+    result = np.zeros((len(area.points), len(weights.classes)))
+    known = False
+    for code, row in zip(codes, matrix):
+        indices = [index for index, tags in enumerate(area.tags) if code in tags]
+        if not indices:
+            continue
+        known = True
+        importance = np.array([area.tags[index][code] for index in indices])
+        result[indices] = result[indices] + importance[:, None] * row[None, :]
+    return result, known
+
+
+def charge_range(severity, severity_floor):
+    """(lowest, largest) TNT charge drawn for a severity type above the severity floor."""
+    law_min = severity.uniform_min if severity.uniform_weight > 0 else severity.mu
+    return max(float(severity_floor or 0), float(law_min)), float(severity.largest_charge)
+
+
+def check_class_weights(allocation, areas, cities, weights, hazard, severity_floor, log):
+    """Terrorism with the predefined weights: the weight classes hold every charge of the severity types of the
+    weighted maps, and each such map has a point of weight > 0 in every class its charges reach (R cuts the
+    charges on the class bounds, include.lowest, then draws the epicentre among the points of weight > 0)."""
+    breaks = sorted({value for bound in weights.bounds for value in bound})
+    types = {}
+    for run_id in allocation.run_ids:
+        for entries in allocation.zones(run_id).values():
+            for area, severity_type, _ in entries:
+                types.setdefault(area, set()).add(severity_type)
+    beyond = {}
+    for name in allocation.allocated_areas():
+        area, region = areas.get(name), cities.get(name)
+        if area is None or area.layout != "map" or len(area.points) <= 2 or area.weight_kind != "tags" \
+                or region not in weights.regions:
+            continue                                   # boxes, entity weights or other checks
+        class_weights, known = point_class_weights(area, weights, region)
+        if not known:
+            continue                                   # CHK-AREA-NO-WEIGHT
+        for severity_type in sorted(types.get(name, ())):
+            severity = hazard.severities.get(severity_type)
+            if severity is None:
+                continue                               # CHK-HAZARD-SEVTYPE
+            low, high = charge_range(severity, severity_floor)
+            if low < breaks[0] or high > breaks[-1]:
+                beyond[severity_type] = (low, high, severity.file.name)
+            for index, ((lower, upper), class_name) in enumerate(zip(weights.bounds, weights.classes)):
+                reached = upper > low and lower < high
+                if reached and not (class_weights[:, index] > 0).any():
+                    codes, matrix = weights.target_matrix(region)
+                    weighted = [code for code, value in zip(codes, matrix[:, index]) if value > 0]
+                    log.error("CHK-AREA-CLASS-WEIGHT", f"area {name}: the charges of {severity_type} reach the weight "
+                              f"class {class_name} ({lower:g} to {upper:g} kg), but no point of its map has a weight "
+                              f"in this class in {region} ({weights.source}): R stops (\"invalid number of "
+                              "intervals\")", area.file.name,
+                              hint=f"tag in the map points of the targets with a weight in this class "
+                                   f"({', '.join(weighted) or 'none in this region'}), or choose the equiprobable "
+                                   "weighting")
+    for severity_type, (low, high, file_name) in sorted(beyond.items()):
+        log.error("CHK-WEIGHTS-RANGE", f"the charges of {severity_type} ({low:g} to {high:g} kg) go beyond the weight "
+                  f"classes of {weights.source} ({breaks[0]:g} to {breaks[-1]:g} kg): R gives them no class and stops "
+                  "(\"column(s) not found: NA\")", file_name,
+                  hint="extend the classes of CLASSES_mapping to the cap of the severity, or lower the cap")

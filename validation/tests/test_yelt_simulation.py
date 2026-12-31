@@ -10,16 +10,13 @@ import pandas as pd
 
 from paths import R_REFERENCE_DIR, R_TEST_INPUTS, TOOL_DIR, rscript
 from tc.common.issues import ERROR, IssueLog
-from tc.inputs.areas import read_allocation, read_areas
 from tc.inputs.hazard import read_hazard
 from tc.inputs.referentials import default_referentials_path, read_referentials
-from tc.inputs.weights import read_weights_file, referential_weights
 from tc.yelt.draws import GivenDraws, NumpyDraws
-from tc.yelt.elts import yelt_elts
 from tc.yelt.laws import q_sev
-from tc.yelt.simulation import SimulationSettings, frequency_correlation_of, simulate
+from tc.yelt.simulation import simulate
 from tests.evidence import TraceableTestCase
-from tests.yelt_cases import dump_case, r_numbers, run_r_dump
+from tests.yelt_cases import dump_case, r_numbers, run_r_dump, simulation_inputs, two_zones_rows
 
 # Cases of the R campaign whose YELT the tool can simulate, one per distinct set of simulation inputs: YLT-03, 04,
 # 26, 27, 31, 33 simulate as YLT-01; YLT-36 too, with 500,000 years (left out for time); left out: inputs the tool
@@ -40,6 +37,39 @@ def relative_gap(mine, theirs):
     return float(np.max(gap))
 
 
+def compare_runs(test, case, result, folder):
+    """The YELT of each RunID and the KPI of each macro zone of the tool against R's dump (dump_r_yelt.R folder of
+    the case): the same rows, columns and areas, every value within VALUE_TOLERANCE, the KPI within KPI_TOLERANCE;
+    returns the numbers of values compared and of values equal to the bit."""
+    values = exact = 0
+    runs = pd.read_csv(folder / "runs.csv", dtype=str)
+    test.check_equal(f"{case}: RunIDs", [f"RunID_{run}" for run in result], list(runs["run"]))
+    for k, run in zip(runs["k"], result):
+        theirs = pd.read_csv(folder / f"run_{k}.csv", dtype=str, keep_default_na=False)
+        mine = result[run].table
+        test.check_equal(f"{case} {run}: columns", list(mine.columns), list(theirs.columns))
+        test.check_equal(f"{case} {run}: rows", len(mine), len(theirs))
+        test.check_equal(f"{case} {run}: areas", list(mine["AREA"]), list(theirs["AREA"]))
+        gaps = {}
+        for column in theirs.columns.drop("AREA"):
+            a, b = mine[column].to_numpy(dtype=float), r_numbers(theirs[column])
+            values += len(a)
+            exact += int((a == b).sum())
+            gap = relative_gap(a, b)
+            if gap > VALUE_TOLERANCE:
+                gaps[column] = gap
+        test.check_equal(f"{case} {run}: columns beyond relative {VALUE_TOLERANCE:g}", gaps, {})
+    kpi = pd.read_csv(folder / "kpi.csv", dtype=str)
+    zones = [zone for run in result.values() for zone in run.macro_zones.values()]
+    test.check_equal(f"{case}: macro zones simulated", len(zones), len(kpi))
+    for (_, r_row), zone in zip(kpi.iterrows(), zones):
+        for name, mine in (("mean", zone.mean), ("var", zone.scenario_loss), ("tvar", zone.tail_mean)):
+            test.check_close(f"{case} {zone.zone}: KPI {name}", mine, float.fromhex(r_row[name]),
+                             rel_tol=KPI_TOLERANCE, abs_tol=1e-6)
+        test.check_equal(f"{case} {zone.zone}: year of the 99.5 %", zone.scenario_year, int(r_row["scenario_year"]))
+    return values, exact
+
+
 class YeltSimulationTest(TraceableTestCase):
 
     def setUp(self):
@@ -54,27 +84,9 @@ class YeltSimulationTest(TraceableTestCase):
 
     def inputs(self, row, log):
         """(allocation, elts, hazard, correlation, settings, weights, terrorism) of a case, as a YELT run reads them."""
-        terrorism, weighting = row["peril_type"] == "TE", int(row["weighting"])
-        countries = list(self.referentials.frequency_correlation.columns)
-        allocation = read_allocation(Path(row["area_folder"]), log, frequency_countries=countries if terrorism else None)
-        predefined = terrorism and weighting == 1
-        areas = read_areas(Path(row["area_folder"]), log, terrorism=True,
-                           known_profiles=set(self.referentials["AREA_PROFILES"]["PROFILE"])) if predefined else None
-        weights = None
-        if predefined:
-            weights = read_weights_file(Path(row["weights_file"]), log) if row["weights_file"] \
-                else referential_weights(self.referentials)
-        files = {path.stem.split("_")[5]: path for path in sorted(Path(row["elt_folder"]).glob("*_ELT_*.csv"))}
-        files = {area: path for area, path in files.items() if area in allocation.allocated_areas()}
-        elts = yelt_elts(files, weighting=weighting, terrorism=terrorism, referentials=self.referentials, log=log,
-                         areas=areas, weights=weights)
-        hazard = read_hazard(Path(row["hazard_folder"]), log)
-        correlation, errors = frequency_correlation_of(self.referentials, allocation.macro_zones, terrorism)
-        self.assertEqual(errors, [])
-        settings = SimulationSettings(years=int(row["years"]), severity_floor=float(row["severity_floor"]),
-                                      factor=float(row["dqr_factor"]), materiality=float(row["materiality"]),
-                                      first_event_id=int(row["start_event_id"]))
-        return allocation, elts, hazard, correlation, settings, weights, terrorism
+        inputs = simulation_inputs(row, self.referentials, log)
+        self.assertIsNotNone(inputs[3], "frequency correlation refused")
+        return inputs
 
     def run_tool(self, row, draws):
         log = IssueLog()
@@ -115,19 +127,7 @@ class YeltSimulationTest(TraceableTestCase):
                   "years": "300", "severity_floor": "0", "dqr_factor": "1.0", "materiality": "50000",
                   "start_event_id": "1"}
         elt_te = str(inputs / "frozen" / "elt_te")
-        two_zones = []
-        for peril, severity, source, hazard in (
-                ("TE", "Terror", "areas_te_two_zones", "hazard_te_two_zones"),
-                ("CF", "GasLeak", "areas_cf_gas_two_zones", "hazard_cf_gas_two_zones")):
-            folder = self.root / f"two_zones_{peril}"
-            shutil.copytree(inputs / "cases" / source / "areas", folder)
-            (folder / "YELT_areas_allocation.csv").write_text(
-                f"MACRO_zone,CHE,FRA,CHE\nArea,Bern,Geneva,Zurich\nSev_type,{severity},{severity},{severity}\n"
-                "RunID1,0.323809524,1,0.676190476\nRunID2,0.5,1,0.5\n", encoding="utf-8")
-            two_zones.append(dict(common, case=f"two_zones_{peril}", peril_type=peril,
-                                  weighting="1" if peril == "TE" else "0", years="50000",
-                                  elt_folder=str(inputs / "frozen" / ("elt_te" if peril == "TE" else "elt_cf_gas")),
-                                  area_folder=str(folder), hazard_folder=str(inputs / "cases" / hazard / "hazard")))
+        two_zones = two_zones_rows(self.root)
         return two_zones + [dict(common, case="zero_event_osm", weighting="1", elt_folder=elt_te, area_folder=str(zero)),
                 dict(common, case="zero_event_entity", weighting="0", elt_folder=elt_te, area_folder=str(zero)),
                 dict(common, case="small_tag_map", weighting="1", elt_folder=str(small_elt), area_folder=str(small))]
@@ -183,32 +183,8 @@ class YeltSimulationTest(TraceableTestCase):
             self.check_equal(f"{case}: errors of the tool", log.codes(ERROR), set())
             self.check_equal(f"{case}: draws used (uniforms, normals)", (draws.used_uniforms, draws.used_normals),
                              (len(uniforms), len(normals)))
-            runs = pd.read_csv(folder / "runs.csv", dtype=str)
-            self.check_equal(f"{case}: RunIDs", [f"RunID_{run}" for run in result], list(runs["run"]))
-            for k, run in zip(runs["k"], result):
-                theirs = pd.read_csv(folder / f"run_{k}.csv", dtype=str, keep_default_na=False)
-                mine = result[run].table
-                self.check_equal(f"{case} {run}: columns", list(mine.columns), list(theirs.columns))
-                self.check_equal(f"{case} {run}: rows", len(mine), len(theirs))
-                self.check_equal(f"{case} {run}: areas", list(mine["AREA"]), list(theirs["AREA"]))
-                gaps = {}
-                for column in theirs.columns.drop("AREA"):
-                    a, b = mine[column].to_numpy(dtype=float), r_numbers(theirs[column])
-                    values += len(a)
-                    exact += int((a == b).sum())
-                    gap = relative_gap(a, b)
-                    if gap > VALUE_TOLERANCE:
-                        gaps[column] = gap
-                self.check_equal(f"{case} {run}: columns beyond relative {VALUE_TOLERANCE:g}", gaps, {})
-            kpi = pd.read_csv(folder / "kpi.csv", dtype=str)
-            zones = [zone for run in result.values() for zone in run.macro_zones.values()]
-            self.check_equal(f"{case}: macro zones simulated", len(zones), len(kpi))
-            for (_, r_row), zone in zip(kpi.iterrows(), zones):
-                for name, mine in (("mean", zone.mean), ("var", zone.scenario_loss), ("tvar", zone.tail_mean)):
-                    self.check_close(f"{case} {zone.zone}: KPI {name}", mine, float.fromhex(r_row[name]),
-                                     rel_tol=KPI_TOLERANCE, abs_tol=1e-6)
-                self.check_equal(f"{case} {zone.zone}: year of the 99.5 %", zone.scenario_year,
-                                 int(r_row["scenario_year"]))
+            compared, same = compare_runs(self, case, result, folder)
+            values, exact = values + compared, exact + same
         self.check_true("values compared, equal to the bit (information)", values > 10_000_000,
                         f"{exact:,} of {values:,}")
 

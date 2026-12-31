@@ -57,7 +57,8 @@ R_CASES = (
 GENEVA_MAP = ("V1,lon,lat,PROFILE,WEIGHT\n"
               "1,6.11,46.20,Neutral,_EDU_0.00625_TRA_0.006\n"
               "2,6.12,46.20,High,\n"
-              "3,6.13,46.21,Neutral,_BUS_0.01\n")
+              "3,6.13,46.21,Neutral,_BUS_0.01\n"
+              "4,6.14,46.21,Neutral,_GOV_0.002\n")      # GOV: weighted Over 600kg (WesternEurope)
 ALLOCATION_OK = "MACRO_zone,CHE,CHE\nArea,Geneva,Zurich\nSev_type,Terror,Terror\nRunID1,0.25,0.75\n"
 
 MAPPING_OK = ("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n"

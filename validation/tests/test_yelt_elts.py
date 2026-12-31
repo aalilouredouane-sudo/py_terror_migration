@@ -17,8 +17,8 @@ from paths import PARITY_DIR, R_REFERENCE_DIR, R_TEST_INPUTS, R_TOOL_DIR, TOOL_D
 from tc.common.issues import ERROR, IssueLog
 from tc.inputs.areas import read_areas
 from tc.inputs.referentials import default_referentials_path, read_referentials
-from tc.inputs.weights import read_weights_file, referential_weights
-from tc.yelt.elts import ENTITY_WEIGHTS, OSM_WEIGHTS, point_class_weights, read_yelt_elt, yelt_elts
+from tc.inputs.weights import point_class_weights, read_weights_file, referential_weights
+from tc.yelt.elts import ENTITY_WEIGHTS, OSM_WEIGHTS, read_yelt_elt, yelt_elts
 from tests.evidence import TraceableTestCase
 
 # Weighted ELTs of the R reference runs (Terrorism, predefined weights): one case per distinct set of inputs

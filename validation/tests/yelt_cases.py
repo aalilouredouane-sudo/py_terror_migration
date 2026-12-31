@@ -3,21 +3,29 @@ R case, and an ELT run of the tool made of the ELT files R used (run_info.json o
 """
 
 import csv
+import re
+import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 from unittest import mock
 
 import numpy as np
 import pandas as pd
 
-from paths import PARITY_DIR, R_REFERENCE_DIR, R_TOOL_DIR, r_environment, rscript
+from paths import PARITY_DIR, R_REFERENCE_DIR, R_TEST_INPUTS, R_TOOL_DIR, r_environment, rscript
 from tc.common.issues import ERROR
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE
+from tc.inputs.areas import read_allocation, read_areas
+from tc.inputs.hazard import read_hazard
 from tc.inputs.parameters import build_parameters_workbook
+from tc.inputs.weights import read_weights_file, referential_weights
 from tc.run import orchestration
 from tc.yelt.draws import GivenDraws
+from tc.yelt.elts import yelt_elts
+from tc.yelt.laws import p_sev, q_sev
 from tc.yelt.run import yelt_step
-from tc.yelt.simulation import adjustment_factor
+from tc.yelt.simulation import AreaTable, SimulationSettings, adjustment_factor, frequency_correlation_of
 from tests.runs import write_run
 
 ELT_BASE_COLUMNS = ("LAT", "LON", "TNT", "WEIGHT", "PROFILE", "NIV_AXA", "NIV_200", "NIV_1000", "TIV", "NIV",
@@ -138,3 +146,138 @@ def r_draws(folder):
     """GivenDraws of the draws R made in a case of dump_r_yelt.R."""
     return GivenDraws(r_numbers(pd.read_csv(folder / "uniforms.csv", dtype=str)["value"]),
                       r_numbers(pd.read_csv(folder / "normals.csv", dtype=str)["value"]))
+
+
+def simulation_inputs(row, referentials, log):
+    """(allocation, elts, hazard, correlation, settings, weights, terrorism) of a row of DUMP_COLUMNS, as a YELT run
+    reads them; correlation is None when the frequency correlation is refused."""
+    terrorism, weighting = row["peril_type"] == "TE", int(row["weighting"])
+    countries = list(referentials.frequency_correlation.columns)
+    allocation = read_allocation(Path(row["area_folder"]), log, frequency_countries=countries if terrorism else None)
+    predefined = terrorism and weighting == 1
+    areas = read_areas(Path(row["area_folder"]), log, terrorism=True,
+                       known_profiles=set(referentials["AREA_PROFILES"]["PROFILE"])) if predefined else None
+    weights = None
+    if predefined:
+        weights = read_weights_file(Path(row["weights_file"]), log) if row["weights_file"] \
+            else referential_weights(referentials)
+    files = {path.stem.split("_")[5]: path for path in sorted(Path(row["elt_folder"]).glob("*_ELT_*.csv"))}
+    files = {area: path for area, path in files.items() if area in allocation.allocated_areas()}
+    elts = yelt_elts(files, weighting=weighting, terrorism=terrorism, referentials=referentials, log=log,
+                     areas=areas, weights=weights)
+    hazard = read_hazard(Path(row["hazard_folder"]), log)
+    correlation, errors = frequency_correlation_of(referentials, allocation.macro_zones, terrorism)
+    settings = SimulationSettings(years=int(row["years"]), severity_floor=float(row["severity_floor"]),
+                                  factor=float(row["dqr_factor"]), materiality=float(row["materiality"]),
+                                  first_event_id=int(row["start_event_id"]))
+    return allocation, elts, hazard, correlation if not errors else None, settings, weights, terrorism
+
+
+QUADRATURE_POINTS = 4000       # charges of the expectation: midpoints of the probabilities above the severity floor
+
+
+def area_tables(elts, weights):
+    """{area: AreaTable} as the simulation builds them."""
+    columns = (list(weights.class_columns) if weights else []) + ["WEIGHT"]
+    return {area: AreaTable(elt, columns) for area, elt in elts.items() if elt is not None}
+
+
+def event_loss_moments(table, severity, settings, weights):
+    """(E[g], E[g^2]) of the loss g of one event of an area, without draws: the charge at QUADRATURE_POINTS
+    midpoints of its probability above the severity floor, its weight class, every point of the class with its
+    weight, the charge raised to the TNT_SECONDARY_FLOOR of the point above the severity floor, the losses
+    interpolated in the ELT (their sum: the interpolation is linear), times the factor, 0 below the materiality
+    threshold."""
+    count = QUADRATURE_POINTS
+    totals = table.losses.sum(axis=1)
+    floor = p_sev(np.array([float(settings.severity_floor)]), severity)[0]
+    charges = q_sev(floor + (np.arange(count) + 0.5) / count * (1 - floor), severity)
+    classes = table.class_of(charges, weights.class_columns if weights else [], weights.bounds if weights else [])
+    first = second = 0.0
+    for name in pd.unique(classes):
+        chosen = charges[classes == name]
+        weight = table.weights[name][table.first_rows]
+        with np.errstate(invalid="ignore"):
+            points = table.first_rows[weight > 0]
+        probability = table.weights[name][points] / table.weights[name][points].sum()
+        floors = table.floor[points]
+        for start in range(0, len(chosen), 100):
+            block = chosen[start:start + 100]
+            rows = np.repeat(points, len(block))
+            point_floors = np.repeat(floors, len(block))
+            block_charges = np.tile(block, len(points))
+            block_charges = np.where((point_floors > settings.severity_floor) & (block_charges < point_floors),
+                                     point_floors, block_charges)
+            low = rows + np.searchsorted(table.grid, block_charges, side="left") - 1
+            t_low, t_high = table.tnt[low], table.tnt[low + 1]
+            loss = (totals[low] + (totals[low + 1] - totals[low]) / (t_high - t_low) * (block_charges - t_low)) \
+                * settings.factor
+            loss[loss < settings.materiality] = 0.0
+            loss = loss.reshape(len(points), len(block))
+            first += float((loss * probability[:, None]).sum())
+            second += float((loss ** 2 * probability[:, None]).sum())
+    return first / count, second / count
+
+
+def expected_yearly_loss(allocation, elts, hazard, settings, weights):
+    """{(RunID, macro zone): (mean, standard deviation)} of the yearly loss, without draws: E[N] E[g] and
+    E[N] Var[g] + Var[N] E[g]^2 with N the number of events of a year (Poisson when its variance is not above its
+    mean, as q_freq) and g the loss of an event (event_loss_moments, areas by their allocated weight)."""
+    tables = area_tables(elts, weights)
+    moments = {}
+    result = {}
+    for run_id in allocation.run_ids:
+        for zone, entries in allocation.zones(run_id).items():
+            first = second = previous = 0.0
+            for area, severity_type, cumulated in entries:
+                key = (area, severity_type)
+                if key not in moments:
+                    moments[key] = event_loss_moments(tables[area], hazard.severities[severity_type], settings,
+                                                      weights)
+                first += (cumulated - previous) * moments[key][0]
+                second += (cumulated - previous) * moments[key][1]
+                previous = cumulated
+            frequency = hazard.frequencies[zone]
+            mean, var = frequency.mean, max(frequency.var, frequency.mean)
+            result[(run_id, zone)] = (mean * first, float(np.sqrt(mean * (second - first ** 2) + var * first ** 2)))
+    return result
+
+
+def two_zones_rows(root, **changes):
+    """Rows (DUMP_COLUMNS) of the two synthetic YELT of two macro zones (CHE: Bern and Zurich, FRA: Geneva) and two
+    RunIDs, from the R test inputs: Terrorism with the predefined weights (negative binomial frequencies) and gas
+    leak equiprobable (Poisson frequencies); changes replace values of both rows."""
+    rows = []
+    for peril, severity, source, hazard, elt in (
+            ("TE", "Terror", "areas_te_two_zones", "hazard_te_two_zones", "elt_te"),
+            ("CF", "GasLeak", "areas_cf_gas_two_zones", "hazard_cf_gas_two_zones", "elt_cf_gas")):
+        folder = root / f"two_zones_{peril}"
+        shutil.copytree(R_TEST_INPUTS / "cases" / source / "areas", folder)
+        (folder / "YELT_areas_allocation.csv").write_text(
+            f"MACRO_zone,CHE,FRA,CHE\nArea,Bern,Geneva,Zurich\nSev_type,{severity},{severity},{severity}\n"
+            "RunID1,0.323809524,1,0.676190476\nRunID2,0.5,1,0.5\n", encoding="utf-8")
+        rows.append(dict({"case": f"two_zones_{peril}", "peril_type": peril, "weighting": "1" if peril == "TE" else "0",
+                          "elt_folder": str(R_TEST_INPUTS / "frozen" / elt), "area_folder": str(folder),
+                          "hazard_folder": str(R_TEST_INPUTS / "cases" / hazard / "hazard"), "weights_file": "",
+                          "years": "50000", "severity_floor": "0", "dqr_factor": "1.0", "materiality": "50000",
+                          "start_event_id": "1"}, **changes))
+    return rows
+
+
+def patched_workbook(source, target, sheet, cells):
+    """A copy of an xlsx file with numbers changed in one sheet ({cell reference: number}), written in its XML so
+    that both the R tool (openxlsx 4 of R 3.5.2) and the tool read it as the original otherwise."""
+    with zipfile.ZipFile(source) as book:
+        workbook = book.read("xl/workbook.xml").decode()
+        relations = book.read("xl/_rels/workbook.xml.rels").decode()
+        relation = re.search(rf'<sheet [^>]*name="{re.escape(sheet)}"[^>]*r:id="([^"]+)"', workbook).group(1)
+        part = "xl/" + re.search(rf'<Relationship [^>]*Id="{relation}"[^>]*Target="([^"]+)"', relations).group(1)
+        xml = book.read(part).decode()
+        for reference, value in cells.items():
+            xml, count = re.subn(rf'(<c r="{reference}"[^>]*>)<v>[^<]*</v>', rf"\g<1><v>{value}</v>", xml)
+            if count != 1:
+                raise ValueError(f"{sheet}!{reference}: not a number cell of {source}")
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as copy:
+            for name in book.namelist():
+                copy.writestr(name, xml if name == part else book.read(name))
+    return target

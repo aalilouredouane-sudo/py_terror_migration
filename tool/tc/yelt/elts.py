@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 
 from tc.common.csv_format import fwrite_number, fwrite_text
+from tc.inputs.weights import point_class_weights
 
 EQUIPROBABLE, PREDEFINED = 0, 1
 METRIC_COLUMNS = ("NIV_AXA", "NIV_200", "NIV_1000", "TIV", "NIV", "NIV_100", "RISKS", "RADIUS")
@@ -96,24 +97,6 @@ def loss_columns(table):
 
 def _rounded(values):
     return np.round(np.asarray(values, dtype=float), POINT_DECIMALS)
-
-
-def point_class_weights(area, weights, region):
-    """(class weights of each point of a map: array points x classes, True when a known target is in the map).
-
-    R lines 161-191: for each code of the region (sorted), the points whose tags hold it get importance x weights of
-    the code added, in that order (the same additions as R)."""
-    codes, matrix = weights.target_matrix(region)
-    result = np.zeros((len(area.points), len(weights.classes)))
-    known = False
-    for code, row in zip(codes, matrix):
-        indices = [index for index, tags in enumerate(area.tags) if code in tags]
-        if not indices:
-            continue
-        known = True
-        importance = np.array([area.tags[index][code] for index in indices])
-        result[indices] = result[indices] + importance[:, None] * row[None, :]
-    return result, known
 
 
 def weight_elt(name, table, *, weighting, terrorism, profiles_floor, area=None, weights=None, region=None,

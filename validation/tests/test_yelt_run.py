@@ -1,17 +1,33 @@
 """Tests of phase 5: the YELT run (tc/yelt/run.py) on the cases of the R campaign."""
 
+import csv
 import json
 import math
+import shutil
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-from paths import R_REFERENCE_DIR, rscript
-from tc.common.layout import RUN_INFO_FILE, WEIGHTED_ELTS_DIR, YELT_DETAILS_DIR
+import numpy as np
+import openpyxl
+from openpyxl.utils import get_column_letter
+
+from paths import BENCHMARK_OFILES, PARITY_DIR, R_REFERENCE_DIR, R_TOOL_DIR, TOOL_DIR, r_environment, rscript
+from tc.common.issues import IssueLog
+from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_INFO_FILE, WEIGHTED_ELTS_DIR, YELT_DETAILS_DIR
+from tc.inputs.parameters import build_parameters_workbook
+from tc.inputs.referentials import default_referentials_path, read_referentials
 from tc.run import orchestration
+from tc.yelt.draws import NumpyDraws
 from tc.yelt.run import correlation_csv
+from tc.yelt.simulation import simulate
 from tests.evidence import TraceableTestCase
+from tests.test_import import measured
 from tests.test_yelt_elts import same_or_15th_digit
-from tests.yelt_cases import dump_case, r_draws, r_run_folder, run_r_dump, run_yelt_case, yelt_inputs
+from tests.test_yelt_simulation import compare_runs
+from tests.yelt_cases import (DUMP_COLUMNS, dump_case, expected_yearly_loss, patched_workbook, r_draws, r_params,
+                              r_run_folder, run_r_dump, run_yelt_case, simulation_inputs, yelt_inputs)
 
 # Cases whose run files are compared with R's, with R's draws (one per kind of run: osm weights, two RunIDs, High
 # profiles, weights file, PGF / PEA / DQR, first event ID, equiprobable, gas leak, industrial).
@@ -45,6 +61,7 @@ NOT_AS_R = {
 }
 SPLINE_CASE = "YLT-43"       # spline interpolation in R; the tool interpolates linearly (DEC-03): means not compared
 Z_LIMIT = 4.0                 # gap of the means of the yearly losses, in standard errors of the difference
+KPI_SEEDS = range(1, 21)      # BEN-008: 20 YELT of the tool (numpy draws), the spread of its KPI
 
 
 def r_kpi(case):
@@ -102,23 +119,8 @@ class YeltRunTest(TraceableTestCase):
             r_folder = r_run_folder(case)
             for mine_dir, r_dir in ((YELT_DETAILS_DIR, "YELT/YELT_Central/YELT_full_size/Macro_Zones"),
                                     (WEIGHTED_ELTS_DIR, "Inputs/Weighted_ELTs/Run_Central")):
-                r_files = sorted(path.name for path in (r_folder / r_dir).glob("*.csv"))
-                mine_files = sorted(path.name for path in (run_dir / mine_dir).glob("*.csv"))
-                self.check_equal(f"{case} {mine_dir}: files", mine_files, r_files)
-                far = []
-                for name in r_files:
-                    theirs = (r_folder / r_dir / name).read_text(encoding="utf-8").splitlines()
-                    mine = (run_dir / mine_dir / name).read_text(encoding="utf-8").splitlines()
-                    if len(mine) != len(theirs):
-                        far.append((name, "lines", len(mine), len(theirs)))
-                        continue
-                    for a, b in zip(mine, theirs):
-                        for x, y in zip(a.split(","), b.split(",")):
-                            fields += 1
-                            exact += x == y
-                            if not same_or_15th_digit(x, y):
-                                far.append((name, x, y))
-                self.check_equal(f"{case} {mine_dir}: fields beyond one unit of the 15th digit", far[:3], [])
+                compared, same = compare_folders(self, f"{case} {mine_dir}", run_dir / mine_dir, r_folder / r_dir)
+                fields, exact = fields + compared, exact + same
             info = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]
             self.check_equal(f"{case}: run_info.json, RunIDs and macro zones of the KPI",
                              {(run, zone) for run, zones in info["kpi"].items() for zone in zones}, set(r_kpi(case)))
@@ -171,3 +173,242 @@ class YeltRunTest(TraceableTestCase):
                                 abs(z) <= Z_LIMIT, f"tool {kpi['mean']:,.1f}, R {r_mean:,.1f}, z {z:+.2f}")
                 compared += 1
         self.check_true("macro zones compared in law", compared >= 25, f"{compared}")
+
+
+    def test_weight_classes(self):
+        """[YLT-010] Weight classes the charges reach without a weighted point, or charges beyond the classes: a clear
+        stop where R stops in the simulation
+
+        Purpose: with the predefined weights, the epicentre of an event is drawn among the points of the map with a
+            weight in the class of its charge. In the weights of the referential some classes have a weight for
+            one or two targets only (e.g. Over 600kg: GOV in NorthAmerica, TRA in EastAsia), so a map without such
+            a point has no point for these charges; a weights file can also stop its classes below the cap of
+            the severity. R stops in the simulation in both cases; the tool must stop before it, saying which
+            area, class and targets. Points without weight among weighted points are only left out, in R and in
+            the tool.
+        Source: the R case YLT-22 (Terrorism, predefined weights, weights file WEIGHTS_DISTRIBUTION_FAKE.xlsx, Bern,
+            Geneva and Zurich in WesternEurope) with: the class Over 600kg at 0 for every target of WesternEurope;
+            the last class up to 1,000 kg (cap of Terror: 20,001 kg); the Geneva map with the weight 2 on one point
+            in two and no weight on the others (entity weights); R 3.5.2: dump_r_yelt.R (the lines of the R tool
+            up to get_YELT); the tool: python main.py <inputs> <outputs> yelt (tc.inputs.weights
+            check_class_weights).
+        Expected: class at 0: R stops ("invalid number of intervals"); the tool: exit 1, CHK-AREA-CLASS-WEIGHT for
+            each of the 3 areas. Classes up to 1,000 kg: R stops ("column(s) not found: NA"); the tool: exit 1,
+            CHK-WEIGHTS-RANGE. Points without weight: R runs; the tool with R's draws: exit 0, R's files of the
+            simulation to the 15th digit.
+        """
+        if rscript() is None:
+            self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
+        base = dump_case("YLT-22")
+        source = Path(base["weights_file"])
+        book = openpyxl.load_workbook(source, read_only=True)
+        region = list(book["WesternEurope"].iter_rows(values_only=True))
+        column = get_column_letter(list(region[0]).index("Over 600kg") + 1)
+        classes = list(book["CLASSES_mapping"].iter_rows(values_only=True))
+        last = next(row for row, values in enumerate(classes, start=1) if values[0] == "Over 600kg")
+        book.close()
+        empty = patched_workbook(source, self.root / "weights_empty.xlsx", "WesternEurope",
+                                 {f"{column}{row}": 0 for row in range(2, len(region) + 1)})
+        short = patched_workbook(source, self.root / "weights_short.xlsx", "CLASSES_mapping", {f"C{last}": 1000})
+        partial = self.root / "areas_partial"
+        shutil.copytree(base["area_folder"], partial)
+        with open(Path(base["area_folder"]) / "Geneva.csv", newline="", encoding="utf-8") as handle:
+            lines = list(csv.reader(handle))
+        weight = lines[0].index("WEIGHT")
+        for index, line in enumerate(lines[1:]):
+            line[weight] = "2" if index % 2 == 0 else ""
+        with open(partial / "Geneva.csv", "w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows(lines)
+        cases = {"class_empty": {"weights_file": str(empty)}, "class_short": {"weights_file": str(short)},
+                 "partial_weights": {"area_folder": str(partial)}}
+        out = self.root / "r"
+        process = run_r_dump([dict(base, case=case, **changes) for case, changes in cases.items()], out)
+        self.assertEqual(process.returncode, 0, process.stderr[-3000:])
+
+        def r_error(case):
+            error = out / case / "error.txt"
+            return error.read_text(encoding="utf-8").strip() if error.exists() else ""
+
+        def tool(case, draws=None):
+            changes = cases[case]
+            params = dict(r_params("YLT-22"), **{{"weights_file": "weight_referential_file"}.get(key, key): value
+                                               for key, value in changes.items()})
+            run_dir = self.root / f"run_{case}"
+            return run_yelt_case(yelt_inputs(self.root, case, params=params), run_dir, draws), run_dir
+
+        self.check_true("class at 0: R stops", "invalid number of intervals" in r_error("class_empty"),
+                        r_error("class_empty"))
+        (exit_code, errors), run_dir = tool("class_empty")
+        self.check_equal("class at 0: exit code and errors of the tool", (exit_code, errors),
+                         (orchestration.EXIT_INPUT_ERRORS, {"CHK-AREA-CLASS-WEIGHT"}))
+        with open(run_dir / CHECKS_FILE, newline="", encoding="utf-8") as handle:
+            files = sorted(row["file"] for row in csv.DictReader(handle) if row["code"] == "CHK-AREA-CLASS-WEIGHT")
+        self.check_equal("class at 0: areas reported", files, ["Bern.csv", "Geneva.csv", "Zurich.csv"])
+        self.check_true("classes up to 1,000 kg: R stops", "column(s) not found: NA" in r_error("class_short"),
+                        r_error("class_short"))
+        self.check_equal("classes up to 1,000 kg: exit code and errors of the tool", tool("class_short")[0],
+                         (orchestration.EXIT_INPUT_ERRORS, {"CHK-WEIGHTS-RANGE"}))
+        self.check_equal("points without weight: R runs", r_error("partial_weights"), "")
+        (exit_code, errors), run_dir = tool("partial_weights", r_draws(out / "partial_weights"))
+        self.check_equal("points without weight: exit code and errors of the tool with R's draws",
+                         (exit_code, errors), (orchestration.EXIT_DONE, set()))
+        compare_folders(self, "points without weight, files of the simulation", run_dir / YELT_DETAILS_DIR,
+                        out / "partial_weights" / "YELT_full_size" / "Macro_Zones")
+
+def compare_folders(test, label, mine_dir, r_dir):
+    """Same CSV files in two folders, every field the same text or within one unit of its 15th digit; returns the
+    numbers of fields compared and of fields the same text."""
+    r_files = sorted(path.name for path in r_dir.glob("*.csv"))
+    test.check_equal(f"{label}: files", sorted(path.name for path in mine_dir.glob("*.csv")), r_files)
+    fields, exact, far = 0, 0, []
+    for name in r_files:
+        theirs = (r_dir / name).read_text(encoding="utf-8").splitlines()
+        mine = (mine_dir / name).read_text(encoding="utf-8").splitlines()
+        if len(mine) != len(theirs):
+            far.append((name, "lines", len(mine), len(theirs)))
+            continue
+        for a, b in zip(mine, theirs):
+            for x, y in zip(a.split(","), b.split(",")):
+                fields += 1
+                exact += x == y
+                if not same_or_15th_digit(x, y):
+                    far.append((name, x, y))
+    test.check_equal(f"{label}: fields beyond one unit of the 15th digit", far[:3], [])
+    return fields, exact
+
+
+class YeltBenchmarkTest(TraceableTestCase):
+
+    def test_real_entity_yelt_parity_and_speed(self):
+        """[BEN-008] On the ELTs of a real entity, at the production size, the YELT run is R's with R's draws, faster
+
+        Purpose: the YELT of an entity simulates hundreds of thousands of years on ELTs of many LoBs: with R's
+            draws it must give R's results on a real exposure and at the production size, and run faster than R
+            with no more memory, so that an entity runs it on its PC. Nothing in the tool or in this test is
+            specific to one entity.
+        Source: the ELTs of the real Clymene o-files of paths.BENCHMARK_OFILES (default: CHE; TC_BENCHMARK_OFILES
+            gives another entity) on the areas, allocation and hazard of the R case YLT-01 (Bern, Geneva, Zurich,
+            Terrorism, predefined weights), made by the import and ELT runs of the tool (equal to R's: BEN-007);
+            500,000 years, severity floor 250 kg (defaults of the tool); R 3.5.2: validation/parity/dump_r_yelt.R,
+            the lines of the R tool from the reading of the ELTs to get_YELT, once recording R's draws and once
+            plain (timed from the reading of the ELTs to the end of get_YELT, peak memory of the process); the
+            tool: python main.py <inputs> <outputs> yelt (validation/parity/run_tool_yelt.py, own process, timed
+            whole, peak memory), and the same run with R's draws.
+        Expected: with R's draws, the YELT of R (every event, every LoB, within relative 1e-12) and the files R
+            writes after the simulation (KPI, 99.5 % scenario, simulated correlation) to the 15th digit; the whole
+            Python YELT run faster than R's reading of the ELTs and simulation alone; Python peak memory not above
+            R's. Information: the mean yearly loss of R, of the tool (numpy draws) and the one the inputs give
+            (tests/yelt_cases.py expected_yearly_loss); the mean, 99.5 % VaR and TVaR of R against those of 20
+            YELT of the tool (numpy draws, seeds 1 to 20: average, standard deviation, range, gap of R in
+            standard deviations).
+        """
+        if not BENCHMARK_OFILES.is_dir():
+            self.skipTest(f"real o-files not found: {BENCHMARK_OFILES} (set TC_BENCHMARK_OFILES)")
+        if rscript() is None:
+            self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
+        params = r_params("YLT-01")
+        general = {"entity": "BENCHMARK", "peril": "Terrorism", "currency": params["currency"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # the ELTs of the real entity, made by the tool
+            inputs = root / "inputs"
+            inputs.mkdir()
+            build_parameters_workbook(inputs / PARAMETERS_FILE, values={
+                "General": general, "Import": {"ofiles_folder": str(BENCHMARK_OFILES)}})
+            import_run, elt_run = root / "py" / "import_run", root / "py" / "elt_run"
+            for script, run_dir in (("run_tool_import.py", import_run), ("run_tool_elt.py", elt_run)):
+                if script == "run_tool_elt.py":
+                    build_parameters_workbook(inputs / PARAMETERS_FILE, values={
+                        "General": general, "ELT": {"import_run": str(import_run),
+                                                    "area_folder": params["area_folder"]}})
+                process = subprocess.run([sys.executable, str(PARITY_DIR / script), str(inputs), str(run_dir)],
+                                         capture_output=True, text=True)
+                self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
+            lobs = json.loads((elt_run / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["areas"]
+            lobs = list(dict.fromkeys(lob for area in lobs.values() for lob in area["lobs"]))
+            mapping = root / "mapping.csv"
+            mapping.write_text("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n" + "".join(
+                f"GS,Property,BENCHMARK,AGENT,BU,LOB_{n},{lob}\n" for n, lob in enumerate(lobs, start=1)),
+                encoding="utf-8")
+            build_parameters_workbook(inputs / PARAMETERS_FILE, values={"General": general, "YELT": {
+                "elt_run": str(elt_run), "area_folder": params["area_folder"],
+                "hazard_folder": params["hazard_folder"], "clymene_mapping_file": str(mapping),
+                "weighting": "Predefined weights", "simulated_years": 500_000, "severity_floor": 250}})
+            row = {"case": "BEN-008", "peril_type": "TE", "weighting": "1", "elt_folder": str(elt_run / "elt"),
+                   "area_folder": params["area_folder"], "hazard_folder": params["hazard_folder"],
+                   "weights_file": "", "years": "500000", "severity_floor": "250", "dqr_factor": "1.0",
+                   "materiality": "50000", "start_event_id": "1"}
+
+            # R: plain (time, memory), then recording its draws
+            plain = root / "r_plain"
+            plain.mkdir()
+            with open(plain / "cases.csv", "w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=DUMP_COLUMNS)
+                writer.writeheader()
+                writer.writerow(row)
+            _, r_peak, process = measured([rscript(), PARITY_DIR / "dump_r_yelt.R", R_TOOL_DIR, plain / "cases.csv",
+                                           plain, "plain"], env=r_environment())
+            self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
+            self.assertFalse((plain / "BEN-008" / "error.txt").exists(), "R stopped")
+            r_seconds = float((plain / "BEN-008" / "seconds.csv").read_text(encoding="utf-8").splitlines()[1])
+            recorded = root / "r_recorded"
+            process = run_r_dump([row], recorded)
+            self.assertEqual(process.returncode, 0, process.stderr[-3000:])
+
+            # the tool with R's draws: R's files
+            exit_code, errors = run_yelt_case(inputs, root / "py" / "yelt_r_draws", r_draws(recorded / "BEN-008"))
+            self.check_equal("YELT run with R's draws: exit code and errors", (exit_code, errors),
+                             (orchestration.EXIT_DONE, set()))
+            compare_folders(self, "with R's draws, files of the simulation",
+                            root / "py" / "yelt_r_draws" / YELT_DETAILS_DIR,
+                            recorded / "BEN-008" / "YELT_full_size" / "Macro_Zones")
+            referentials = read_referentials(default_referentials_path(TOOL_DIR))
+            allocation, elts, hazard, correlation, settings, weights, _ = simulation_inputs(row, referentials,
+                                                                                            IssueLog())
+            draws = r_draws(recorded / "BEN-008")
+            result = simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
+                              weights=weights, draws=draws, terrorism=True)
+            values, exact = compare_runs(self, "with R's draws, YELT", result, recorded / "BEN-008")
+            self.check_true("values of the YELT compared with R, equal to the bit", values > 1_000_000,
+                            f"{exact:,} of {values:,}")
+
+            # the tool alone: time and memory
+            run_dir = root / "py" / "yelt_run"
+            python_seconds, python_peak, process = measured([sys.executable, PARITY_DIR / "run_tool_yelt.py", inputs,
+                                                             run_dir])
+            self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
+            self.check_true("Python YELT run seconds (whole run) below R's (ELTs read and simulation only)",
+                            python_seconds < r_seconds, f"Python {python_seconds:,.1f} s, R {r_seconds:,.1f} s")
+            if python_peak is not None:
+                self.check_true("Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
+                                f"Python {python_peak / 1e9:.2f} GB, R {(r_peak or 0) / 1e9:.2f} GB")
+
+            # information: the mean yearly loss
+            expected = expected_yearly_loss(allocation, elts, hazard, settings, weights)
+            kpi = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]["kpi"]
+            r_kpi_file = next((plain / "BEN-008" / "YELT_full_size" / "Macro_Zones").glob("*_simulated_KPI.csv"))
+            r_values = {line.split(",")[0]: line.split(",")[2:5]
+                        for line in r_kpi_file.read_text(encoding="utf-8").splitlines()[1:]}
+            r_means = {area: values[0] for area, values in r_values.items()}
+            for (run_id, zone), (mean, sd) in expected.items():
+                self.check_true(f"{run_id} {zone}: mean yearly loss (information)", True,
+                                f"expected {mean:,.0f} (one year: standard deviation {sd:,.0f}), tool "
+                                f"{kpi[run_id][zone]['mean']:,.0f}, R {float(r_means[f'RunID_{run_id}_{zone}']):,.0f}")
+
+            # information: the KPI of R within the spread of the tool's own draws
+            seeded = [simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
+                               weights=weights, draws=NumpyDraws(seed), terrorism=True) for seed in KPI_SEEDS]
+            for run_id, zone in expected:
+                zones = [result[run_id].macro_zones[zone] for result in seeded]
+                r_mean, r_var, r_tvar = (float(value) for value in r_values[f"RunID_{run_id}_{zone}"])
+                for name, tool_values, r_value in (
+                        ("mean", [z.mean for z in zones], r_mean),
+                        ("99.5 % VaR", [z.scenario_loss for z in zones], r_var),
+                        ("99.5 % TVaR", [z.tail_mean for z in zones], r_tvar)):
+                    tool_values = np.array(tool_values)
+                    sd = tool_values.std(ddof=1)
+                    self.check_true(f"{run_id} {zone}: {name} of R against {len(KPI_SEEDS)} YELT of the tool "
+                                    "(information)", True,
+                                    f"tool {tool_values.mean():,.0f} (standard deviation {sd:,.0f}, "
+                                    f"{tool_values.min():,.0f} to {tool_values.max():,.0f}), R {r_value:,.0f}, "
+                                    f"gap {(r_value - tool_values.mean()) / sd:+.2f} standard deviations")
