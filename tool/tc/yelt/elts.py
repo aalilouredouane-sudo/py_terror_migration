@@ -24,7 +24,8 @@ Differences with R (validation/docs/r_differences.md): only the ELTs of the area
 ELT of the folder and stops on one without area file); the targets are matched as whole codes (R looks for the code
 anywhere in the WEIGHT text: an unknown code holding a known one, GOVT, would count as GOV); a row of the ELT whose
 point is not in the map stops the run with CHK-YELT-MAP-POINT (R writes it with no coordinates); a map whose target
-tags hold no known target stops with CHK-AREA-NO-WEIGHT (R stops comparing texts with numbers).
+tags hold no known target stops with CHK-AREA-NO-WEIGHT (R stops comparing texts with numbers); so does a map of 2
+points or fewer with target tags, with CHK-YELT-WEIGHT (R takes the tags as weights and stops in the simulation).
 """
 
 from dataclasses import dataclass, field
@@ -129,6 +130,14 @@ def weight_elt(name, table, *, weighting, terrorism, profiles_floor, area=None, 
         return YeltElt(name, table, ENTITY_WEIGHTS, loss_columns(table))
     table[FLOOR_COLUMN] = table["PROFILE"].map(lambda profile: float(profiles_floor.get(profile, 0.0)))
     if not terrorism or area is None or area.layout != "map" or len(area.points) <= 2:
+        if not pd.api.types.is_numeric_dtype(table["WEIGHT"]):
+            log.error("CHK-YELT-WEIGHT", f"area {name}: the WEIGHT of its ELT holds target tags "
+                      f"({table['WEIGHT'].iloc[0]!r}) and its map has 2 points or fewer, so the predefined weights "
+                      f"are not computed: R would take the tags as weights and stop in the simulation",
+                      area.file.name if area is not None else name,
+                      hint="give the points numbers as weights, add points to the map, or choose the equiprobable "
+                           "weighting")
+            return None
         return YeltElt(name, table, ENTITY_WEIGHTS, loss_columns(table))
 
     if region not in weights.regions:

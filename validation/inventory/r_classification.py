@@ -272,8 +272,9 @@ SECTIONS = {
          migrated(5), "tc/yelt/elts.py weight_elt / write_weighted_elt",
          "YLT-003, YLT-004; whole-code target match, CHK-YELT-MAP-POINT, CHK-AREA-NO-WEIGHT"),
         (221, 289, "weighting 2 (from the area profiles)", DECISION, "-", "DEC-01: does not work (YELT-11 / YELT-12)"),
-        (290, 324, "YELT simulated (seed 0), convergence seeds disabled, ELT columns cleaned", planned(5),
-         "tc/simulation/yelt.py", "the 9 convergence seeds stay out (decision of 2026-12-25)"),
+        (290, 305, "YELT simulated (seed 0), convergence seeds disabled", migrated(5), "tc/yelt/simulation.py",
+         "YLT-005; the 9 convergence seeds stay out (decision of 2026-12-25)"),
+        (306, 324, "ELT columns cleaned, LoBs of the catfiles", planned(5), "tc/yelt/run.py", ""),
     ],
     "yelt/3 - yelt_functions.R": [
         (1, 462, "functions only (see the functions)", planned(5), "-", ""),
@@ -531,7 +532,8 @@ FUNCTIONS = {
     ("yelt/3 - yelt_functions.R", "MatchPersoFunction"): (migrated(1), "tc/inputs/areas.py Allocation.zones",
                                                            "ARE-001"),
     ("yelt/3 - yelt_functions.R", "get_spline"): (DECISION, "-", "DEC-03: spline interpolation not migrated"),
-    ("yelt/3 - yelt_functions.R", "get_sim_QT"): (planned(6), "tc/downsizing/metrics.py", "99.5 % scenario"),
+    ("yelt/3 - yelt_functions.R", "get_sim_QT"): (migrated(5), "tc/yelt/simulation.py kpi, MacroZoneYelt",
+                                                   "mean, 99.5 % scenario, tail mean; YLT-005"),
     ("yelt/3 - yelt_functions.R", "get_correlated_frequency"): (
         migrated(5), "tc/yelt/laws.py (FrequencyCorrelation, simulated_correlation)",
         "correlated macro zones, merged countries, simulated correlation; YLT-001"),
@@ -539,8 +541,9 @@ FUNCTIONS = {
         migrated(5), "tc/yelt/laws.py (FrequencyCorrelation.uniforms), tc/yelt/draws.py",
         "normals drawn by the source of draws; YLT-001"),
     ("yelt/3 - yelt_functions.R", "get_YELT"): (
-        planned(5), "tc/simulation/yelt.py",
-        "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold"),
+        migrated(5), "tc/yelt/simulation.py simulate",
+        "events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, "
+        "threshold; YLT-005 (R's draws given); files written in phase 5 part 4"),
 
     # yelt/3 - random_loss_generatorF.R
     ("yelt/3 - random_loss_generatorF.R", "get_multiline_losses"): (replaced(7), "tc/supplementation/simulation.py", ""),

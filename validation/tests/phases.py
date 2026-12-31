@@ -230,8 +230,9 @@ PHASES = [
      "python": ["tc/yelt/laws.py", "tc/yelt/draws.py", "validation/parity/dump_r_laws.R",
                 "tc/yelt/elts.py", "tc/inputs/weights.py", "tc/inputs/run_inputs.py (weights read for the YELT)",
                 "tc/common/layout.py (WEIGHTED_ELTS_DIR)", "tc/common/csv_format.py (fwrite_number with scipen 20)",
-                "validation/parity/dump_r_weights.R"],
-     "tests": _ids("YLT", [1, 3, 4]),
+                "validation/parity/dump_r_weights.R", "tc/yelt/simulation.py",
+                "tc/yelt/draws.py (streams, uniforms below 1)", "validation/parity/dump_r_yelt.R"],
+     "tests": _ids("YLT", [1, 3, 4, 5]),
      "r_evidence": [
          ("start/0 - inialization_variable.R p_sev, q_sev, q_freq; yelt/3 - random_loss_generatorF.R "
           "reduce_correlation_matrix; yelt/3 - yelt_functions.R get_correlated_frequency, get_correlated_freq_sample",
@@ -243,6 +244,9 @@ PHASES = [
           "tc/yelt/elts.py, tc/inputs/weights.py, tc/inputs/run_inputs.py", "YLT-003, YLT-004"),
          ("headless/common.R line 44 and server.R line 9 (options(scipen = 20) of the R runs, seen by fwrite)",
           "tc/common/csv_format.py fwrite_number", "ELT-004, YLT-003"),
+         ("yelt/3 - yelt_functions.R get_YELT (lines 95-462, linear interpolation) and get_sim_QT (lines 28-43), "
+          "called by yelt/3 - yelt_generation.R line 296 (seed 0)",
+          "tc/yelt/simulation.py, tc/yelt/draws.py", "YLT-005"),
      ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
      "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},

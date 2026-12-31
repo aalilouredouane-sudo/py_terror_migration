@@ -23,11 +23,11 @@ Branches that the runners never take (AoC steps, weighting 2, spline interpolati
 | Migrated (phase 2) | 669 | 10 |
 | Migrated (phase 3) | 126 | 9 |
 | Migrated (phase 4) | 374 | 7 |
-| Migrated (phase 5) | 210 | 6 |
+| Migrated (phase 5) | 438 | 8 |
 | Not migrated (debug) | 9 | 1 |
 | Planned (phase 3) | 7 | 0 |
-| Planned (phase 5) | 272 | 1 |
-| Planned (phase 6) | 278 | 7 |
+| Planned (phase 5) | 54 | 0 |
+| Planned (phase 6) | 268 | 6 |
 | Planned (phase 7) | 201 | 0 |
 | Planned (phase 8) | 274 | 0 |
 | Replaced (phase 0) | 275 | 25 |
@@ -181,7 +181,8 @@ Code outside the functions, by line range.
 | `yelt/3 - yelt_generation.R` | 100-130 | constants (number of trials, return periods), output folders | Planned (phase 5) | tc/simulation/run.py |  |
 | `yelt/3 - yelt_generation.R` | 131-220 | weighting 0 (equiprobable) and 1 (weights of the OSM referential), Weighted_ELTs written | Migrated (phase 5) | tc/yelt/elts.py weight_elt / write_weighted_elt | YLT-003, YLT-004; whole-code target match, CHK-YELT-MAP-POINT, CHK-AREA-NO-WEIGHT |
 | `yelt/3 - yelt_generation.R` | 221-289 | weighting 2 (from the area profiles) | Dropped (decision) | - | DEC-01: does not work (YELT-11 / YELT-12) |
-| `yelt/3 - yelt_generation.R` | 290-324 | YELT simulated (seed 0), convergence seeds disabled, ELT columns cleaned | Planned (phase 5) | tc/simulation/yelt.py | the 9 convergence seeds stay out (decision of 2026-12-25) |
+| `yelt/3 - yelt_generation.R` | 290-305 | YELT simulated (seed 0), convergence seeds disabled | Migrated (phase 5) | tc/yelt/simulation.py | YLT-005; the 9 convergence seeds stay out (decision of 2026-12-25) |
+| `yelt/3 - yelt_generation.R` | 306-324 | ELT columns cleaned, LoBs of the catfiles | Planned (phase 5) | tc/yelt/run.py |  |
 | `yelt/3 -load_hazard_generators.R` | 1-68 | hazard of the AoC steps 4 and 5 | Dropped (decision) | - | AoC: post-migration topic, left out |
 | `yelt/3 -load_hazard_generators.R` | 69-125 | frequency and severity files read per macro zone and severity type, tested, copied | Migrated (phase 1) | tc/inputs/hazard.py | YELT-16: zero frequency becomes a check |
 
@@ -366,7 +367,7 @@ Code outside the functions, by line range.
 | `yelt/3 - report_downsizing_functions.R` | `from_ManMade_to_pool_catfile` | 200-213 | yes | Planned (phase 6) | tc/downsizing/catfiles.py |  |
 | `yelt/3 - yelt_functions.R` | `MatchPersoFunction` | 3-12 | yes | Migrated (phase 1) | tc/inputs/areas.py Allocation.zones | ARE-001 |
 | `yelt/3 - yelt_functions.R` | `get_spline` | 15-25 | yes | Dropped (decision) | - | DEC-03: spline interpolation not migrated |
-| `yelt/3 - yelt_functions.R` | `get_sim_QT` | 28-42 | yes | Planned (phase 6) | tc/downsizing/metrics.py | 99.5 % scenario |
+| `yelt/3 - yelt_functions.R` | `get_sim_QT` | 28-42 | yes | Migrated (phase 5) | tc/yelt/simulation.py kpi, MacroZoneYelt | mean, 99.5 % scenario, tail mean; YLT-005 |
 | `yelt/3 - yelt_functions.R` | `get_correlated_frequency` | 47-77 | yes | Migrated (phase 5) | tc/yelt/laws.py (FrequencyCorrelation, simulated_correlation) | correlated macro zones, merged countries, simulated correlation; YLT-001 |
 | `yelt/3 - yelt_functions.R` | `get_correlated_freq_sample` | 79-84 | yes | Migrated (phase 5) | tc/yelt/laws.py (FrequencyCorrelation.uniforms), tc/yelt/draws.py | normals drawn by the source of draws; YLT-001 |
-| `yelt/3 - yelt_functions.R` | `get_YELT` | 95-462 | yes | Planned (phase 5) | tc/simulation/yelt.py | events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold |
+| `yelt/3 - yelt_functions.R` | `get_YELT` | 95-462 | yes | Migrated (phase 5) | tc/yelt/simulation.py simulate | events, epicentres, TNT, linear interpolation (x_log_linear and spline left out: DEC-03), factors, threshold; YLT-005 (R's draws given); files written in phase 5 part 4 |
