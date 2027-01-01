@@ -144,8 +144,8 @@ SECTIONS = {
     ],
     "start/0 - inialization_variable.R": [
         (1, 15, "global options and constants: metric names, decimal mark, catfile_target_size = 50 000",
-         planned(6), "-", "catfile size used by the downsizing; the simulated years are already checked against it "
-         "(CHK-PARAM-RANGE: multiple of 50,000, YELT-21)"),
+         migrated(6), "tc/downsizing/years.py CATFILE_YEARS", "the simulated years are checked against it "
+         "(CHK-PARAM-RANGE: multiple of 50,000, YELT-21); DWN-001"),
         (16, 219, "functions only (see the functions)", planned(5), "-", ""),
     ],
     "start/0 - functions_load_gross_clymene_exposure.R": [
@@ -272,7 +272,8 @@ SECTIONS = {
         (100, 113, "constants (number of trials, return periods), folder YELT_full_size/Macro_Zones", migrated(5),
          "tc/yelt/run.py, tc/common/layout.py YELT_DETAILS_DIR",
          "details/yelt_full_size of the run folder (YLT-006); N_trials only served the disabled sensitivities"),
-        (114, 130, "folder YELT_downsized_final", planned(6), "tc/yelt/run.py", ""),
+        (114, 130, "folder YELT_downsized_final", migrated(6), "tc/common/layout.py CATFILES_DIR, DOWNSIZING_DIR",
+         "catfiles/RunID_<run> and details/downsizing of the run folder (DWN-001)"),
         (131, 220, "weighting 0 (equiprobable) and 1 (weights of the OSM referential), Weighted_ELTs written",
          migrated(5), "tc/yelt/elts.py weight_elt / write_weighted_elt",
          "YLT-003, YLT-004; whole-code target match, CHK-YELT-MAP-POINT, CHK-AREA-NO-WEIGHT"),
@@ -289,18 +290,24 @@ SECTIONS = {
         (1, 236, "functions only (see the functions)", planned(5), "-", ""),
     ],
     "yelt/3 - report_downsizing.R": [
-        (1, 34, "start: mapping of the LoBs saved", planned(6), "tc/downsizing/run.py", ""),
+        (1, 34, "start: mapping of the LoBs saved", migrated(6), "tc/yelt/run.py downsize",
+         "not copied: parameters.xlsx of the run names the mapping file"),
         (35, 36, "Clymene STEC LoB mapping read, column names in lower case", replaced(1),
          "tc/inputs/catfile_mapping.py", "MAP-001; columns Clymene_LoB or Harp_Clymene_Lob"),
-        (37, 290, "per RunID: yearly losses, full-size metrics and validation files (supplementation included)",
-         planned(6), "tc/downsizing/metrics.py", "AoC branches inside are left out (" + AOC + ")"),
-        (291, 965, "per macro zone: downsizing to 50 000 years, catfiles per segment, pool and Clymene LoBs, "
-                   "AEP / OEP checks", planned(6), "tc/downsizing/downsizing.py, tc/downsizing/catfiles.py",
-         "AoC branches inside are left out"),
+        (37, 75, "per RunID: YELT with the supplemented LoBs, supplemented LoBs listed for the report",
+         planned(7), "tc/supplementation/", ""),
+        (76, 290, "per RunID: YELT in catfile LoBs, full-size YELT (option), Complete KPI and 99.5 % scenario",
+         migrated(6), "tc/downsizing/lobs.py, tc/yelt/run.py downsize",
+         "DWN-001; AoC branches inside are left out (" + AOC + ")"),
+        (291, 965, "per macro zone: downsizing to 50 000 years, convergence file, catfiles per segment, no_segment "
+                   "and pool_property (f1, f2)", migrated(6), "tc/downsizing/years.py, tc/downsizing/catfiles.py",
+         "DWN-001, DWN-002; EVENTID from the first event ID (YELT-36), no_segment from the mapping rows (YELT-37), "
+         "pool without its rows without loss only (YELT-38); STEC added to the convergence file; AoC left out"),
         (966, 1017, "input parameters saved per AoC step", DECISION, "-", AOC),
         (1018, 1071, "AoC results per LoB", DECISION, "-", AOC),
         (1072, 1470, "result report workbook: AEP / OEP, hazard, cities, per LoB, convergence and correlation checks",
-         planned(8), "tc/reporting/result_report.py", "AoC template parts left out"),
+         planned(8), "tc/reporting/result_report.py", "AoC template parts left out; the figures of Summary, "
+         "Detail_per_lobs and YELT_Convergence are computed in phase 6 (tc/downsizing/metrics.py, DWN-003)"),
         (1471, 1480, "AoC template completed", DECISION, "-", AOC),
     ],
     "yelt/3 - report_downsizing_functions.R": [
@@ -566,13 +573,20 @@ FUNCTIONS = {
     ("yelt/3 - random_loss_generatorF.R", "new_maps_old_weight"): (DECISION, "-", AOC + " (step 2 only)"),
 
     # yelt/3 - report_downsizing_functions.R
-    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob"): (planned(6), "tc/downsizing/metrics.py", ""),
-    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob_segment"): (planned(6), "tc/downsizing/metrics.py", ""),
-    ("yelt/3 - report_downsizing_functions.R", "catfile_segment"): (planned(6), "tc/downsizing/catfiles.py", ""),
-    ("yelt/3 - report_downsizing_functions.R", "AEP_per_city"): (planned(6), "tc/downsizing/metrics.py", ""),
+    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob"): (migrated(6), "tc/downsizing/metrics.py run_figures",
+                                                                    "DWN-003"),
+    ("yelt/3 - report_downsizing_functions.R", "AEP_OEP_per_lob_segment"): (
+        migrated(6), "tc/downsizing/metrics.py run_figures", "DWN-003; STEC LoBs from the mapping rows (YELT-37)"),
+    ("yelt/3 - report_downsizing_functions.R", "catfile_segment"): (
+        migrated(6), "tc/downsizing/catfiles.py segment_catfiles", "DWN-001; EVENTID from the first event ID (YELT-36)"),
+    ("yelt/3 - report_downsizing_functions.R", "AEP_per_city"): (planned(8), "tc/reporting/result_report.py",
+                                                                 "with the result workbook (decision of 2026-12-31)"),
     ("yelt/3 - report_downsizing_functions.R", "from_clymene_to_lob_catfile"): (
-        planned(6), "tc/downsizing/catfiles.py", "YELT-25: a LoB missing from the mapping becomes an error"),
-    ("yelt/3 - report_downsizing_functions.R", "from_ManMade_to_pool_catfile"): (planned(6), "tc/downsizing/catfiles.py", ""),
+        migrated(6), "tc/downsizing/lobs.py catfile_lob_yelt",
+        "DWN-001; YELT-25: a LoB missing from the mapping is an error (CHK-MAP-MISSING)"),
+    ("yelt/3 - report_downsizing_functions.R", "from_ManMade_to_pool_catfile"): (
+        migrated(6), "tc/downsizing/catfiles.py pool_catfile",
+        "DWN-001, DWN-002; EVENTID from the first event ID (YELT-36), empty table fixed (YELT-38)"),
 
     # supplementation
     ("supplementation/3 - generalfunctions.R", "GF_dirOutput"): (replaced(7), "tc/common/layout.py", ""),

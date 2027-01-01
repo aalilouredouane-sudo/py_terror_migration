@@ -15,27 +15,43 @@ yelt/3 -load_hazard_generators.R, yelt/3 - yelt_generation.R and get_YELT of yel
                                                      numbers of events of the countries (3 decimals)
                 run_info.json: outputs.yelt, the years and the KPI of each RunID and macro zone (with the standard
                 deviation of the yearly losses, not in R)
+    downsizing  for each RunID (tc/downsizing), as yelt/3 - report_downsizing.R lines 1-965:
+                  details/yelt_full_size/RunID_<run>_YELT_Complete_full_size_simulated_KPI.csv and
+                  RunID_<run>_<years>_YELT_Complete_full_size_99.5_Scenario_detail.csv: KPI of the YELT in catfile
+                  LoBs; RunID_<run>_<years>_trials_YELT_full_size.csv (Full-size YELT = Yes)
+                  details/downsizing/RunID_<run>_Final_YELT_Complete_simulation_downsizing_convergence.csv
+                  details/downsizing/RunID_<run>_AEP_OEP.csv and RunID_<run>_YELT_convergence.csv: AEP, OEP and
+                  STEC of the downsized years (total, catfile LoB, STEC LoB) and of the first N simulated years
+                  (tc/downsizing/metrics.py, report_downsizing.R lines 1085-1372)
+                  catfiles/RunID_<run>/f1_ and f2_MM_<entity>_<entity>_<TE|CF>_<TE|CF>_000000_<currency>_<suffix>.csv,
+                  suffix: each segment, no_segment, pool_property
+                run_info.json: outputs.yelt.downsizing, the catfiles, mean, AEP 200 and STEC of each RunID;
+                outputs.yelt.seconds, the seconds of the simulation and of the downsizing
 
 The inputs (allocation, areas, weights, hazard, mapping, supplementation) were read and checked before the step
 (tc/inputs/run_inputs.py). The ELTs are weighted at the start of the step: a problem found there (CHK-YELT-*,
 CHK-AREA-NO-WEIGHT, CHK-AREA-CITY) stops the run as an input error (exit 1), before the simulation.
 
-The downsizing to the catfiles (phase 6) and the supplementation (phase 7) are not migrated yet: the run ends after
-the simulation and says so.
+The supplementation (phase 7) is not migrated yet: the catfiles hold the LoBs of the ELTs only.
 """
 
 import time
 
 from tc.common.csv_format import fwrite_number, fwrite_text
 from tc.common.issues import ERROR
-from tc.common.layout import WEIGHTED_ELTS_DIR, YELT_DETAILS_DIR
+from tc.common.layout import CATFILES_DIR, DOWNSIZING_DIR, WEIGHTED_ELTS_DIR, YELT_DETAILS_DIR, YELT_FULL_SIZE_DIR
 from tc.common.logs import get_logger
+from tc.downsizing.catfiles import write_catfiles
+from tc.downsizing.lobs import BASE_COLUMNS, catfile_lob_yelt, catfile_lobs_of, check_segments, segments_of
+from tc.downsizing.metrics import (COMPLETE, CONVERGENCE_TRIALS_FILE, FIGURES_FILE, TOTAL, convergence,
+                                   convergence_trials_csv, figures_csv, run_figures)
+from tc.downsizing.years import CONVERGENCE_FILE, convergence_csv, downsized_years, stec, yearly_losses
 from tc.inputs.chaining import elt_areas
-from tc.inputs.parameters import YELT_SHEET
+from tc.inputs.parameters import GENERAL_SHEET, YELT_SHEET
 from tc.yelt.draws import NumpyDraws
 from tc.yelt.elts import PREDEFINED, yelt_elts
-from tc.yelt.simulation import (SCENARIO_COLUMNS, SimulationSettings, adjustment_factor, frequency_correlation_of,
-                                simulate)
+from tc.yelt.simulation import (SCENARIO_COLUMNS, TOTAL_COLUMN, SimulationSettings, adjustment_factor,
+                                frequency_correlation_of, kpi, simulate)
 
 logger = get_logger("yelt")
 
@@ -43,6 +59,9 @@ EXIT_DONE, EXIT_INPUT_ERRORS = 0, 1
 KPI_FILE = "RunID_{run}_YELT_PureProperty_full_size_simulated_KPI.csv"
 SCENARIO_FILE = "RunID_{run}_{zone}_{years}_YELT_PureProperty_full_size_99.5_Scenario_detail.csv"
 CORRELATION_FILE = "RunID_{run} - {zone} - MM_Frequency_simulated_correlation.csv"
+COMPLETE_KPI_FILE = "RunID_{run}_YELT_Complete_full_size_simulated_KPI.csv"
+COMPLETE_SCENARIO_FILE = "RunID_{run}_{years}_YELT_Complete_full_size_99.5_Scenario_detail.csv"
+FULL_YELT_FILE = "RunID_{run}_{years}_trials_YELT_full_size.csv"
 
 
 def simulation_settings(settings):
@@ -92,10 +111,57 @@ def yelt_step(settings, run_dir, log, draws):
         run_id: {zone: {"mean": yelt.mean, "yearly_sd": yelt.yearly_sd, "var": yelt.scenario_loss,
                         "tvar": yelt.tail_mean, "scenario_year": yelt.scenario_year}
                  for zone, yelt in run.macro_zones.items()} for run_id, run in results.items()}}
-    logger.info(f"Simulation complete in {time.perf_counter() - started:,.1f} s: {details}")
-    logger.info("The downsizing to the catfiles (phase 6) and the supplementation (phase 7) are not migrated yet: "
-                "the run ends after the simulation")
+    seconds = settings.outputs["yelt"]["seconds"] = {"simulation": time.perf_counter() - started}
+    logger.info(f"Simulation complete in {seconds['simulation']:,.1f} s: {details}")
+    started = time.perf_counter()
+    settings.outputs["yelt"]["downsizing"] = downsize(results, data["catfile_mapping"], simulation, settings, run_dir,
+                                                      log)
+    seconds["downsizing"] = time.perf_counter() - started
+    logger.info(f"Downsizing complete in {seconds['downsizing']:,.1f} s: {run_dir / CATFILES_DIR}")
+    logger.info("The supplementation (phase 7) is not migrated yet: the catfiles hold the LoBs of the ELTs only")
     return EXIT_DONE
+
+
+def downsize(results, mapping, simulation, settings, run_dir, log):
+    """YELT in catfile LoBs, downsizing and catfiles of every RunID (see the module docstring); returns what
+    run_info.json records of each RunID."""
+    general = lambda key: settings.get(GENERAL_SHEET, key)       # noqa: E731
+    check_segments(mapping, log)
+    years = f"{simulation.years:.0e}"
+    full_size, downsizing = run_dir / YELT_FULL_SIZE_DIR, run_dir / DOWNSIZING_DIR
+    full_size.mkdir(parents=True, exist_ok=True)
+    downsizing.mkdir(parents=True, exist_ok=True)
+    outputs = {}
+    for run_id, run in results.items():
+        table = catfile_lob_yelt(run.table, mapping)
+        mean, scenario_year, scenario_loss, tail_mean, _ = kpi(table, simulation.years)
+        (full_size / COMPLETE_KPI_FILE.format(run=run_id)).write_text(
+            "Area,Sim_size,Mean,Var,TVar\n" + ",".join([f"RunID_{run_id}", fwrite_number(float(simulation.years)),
+                                                        fwrite_number(mean), fwrite_number(scenario_loss),
+                                                        fwrite_number(tail_mean)]) + "\n", encoding="utf-8")
+        write_table(table[table["YEAR"] == scenario_year],
+                    full_size / COMPLETE_SCENARIO_FILE.format(run=run_id, years=years))
+        if settings.get(YELT_SHEET, "full_size_yelt"):
+            write_table(table, full_size / FULL_YELT_FILE.format(run=run_id, years=years),
+                        BASE_COLUMNS + catfile_lobs_of(table))
+        aep, _ = yearly_losses(table["YEAR"].to_numpy(), table[TOTAL_COLUMN].to_numpy(), simulation.years)
+        kept = downsized_years(aep)
+        (downsizing / CONVERGENCE_FILE.format(run=run_id)).write_text(convergence_csv(aep, kept), encoding="utf-8")
+        written = write_catfiles(table, run.table, kept, mapping, run_dir / CATFILES_DIR / f"RunID_{run_id}",
+                                 entity=general("entity"), peril=settings.peril, currency=general("currency"),
+                                 first_event_id=simulation.first_event_id,
+                                 segments=segments_of(catfile_lobs_of(table)))
+        results_figures = run_figures(table, kept, mapping, simulation.years)
+        (downsizing / FIGURES_FILE.format(run=run_id)).write_text(figures_csv(results_figures), encoding="utf-8")
+        (downsizing / CONVERGENCE_TRIALS_FILE.format(run=run_id)).write_text(
+            convergence_trials_csv(convergence(aep)), encoding="utf-8")
+        complete = next(values for level, name, values in results_figures if (level, name) == (TOTAL, COMPLETE))
+        outputs[run_id] = {"catfiles": written, "stec_full_size": stec(aep), "stec_downsized": complete["stec"],
+                           "mean_downsized": complete["mean"], "aep_200_downsized": complete["aep_200"]}
+        logger.info(f"RunID {run_id}: {len(kept):,} years kept, catfiles "
+                    + ", ".join(f"{name} ({rows:,} rows)" for name, rows in written.items())
+                    + f"; STEC {complete['stec']:,.0f} (full size {stec(aep):,.0f})")
+    return outputs
 
 
 def write_details(results, correlation, simulation, folder):
@@ -114,11 +180,11 @@ def write_details(results, correlation, simulation, folder):
         (folder / KPI_FILE.format(run=run_id)).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def write_table(table, path):
+def write_table(table, path, names=SCENARIO_COLUMNS):
     """A table as fwrite writes it: numbers with 15 significant digits, texts quoted as needed."""
     columns = [[fwrite_number(float(value)) for value in table[column]] if column != "AREA"
-               else [fwrite_text(str(value)) for value in table[column]] for column in SCENARIO_COLUMNS]
-    rows = [",".join(SCENARIO_COLUMNS)] + [",".join(row) for row in zip(*columns)]
+               else [fwrite_text(str(value)) for value in table[column]] for column in names]
+    rows = [",".join(names)] + [",".join(row) for row in zip(*columns)]
     path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 

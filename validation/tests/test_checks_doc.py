@@ -46,7 +46,7 @@ class ChecksDocTest(TraceableTestCase):
         self.check_equal("rows given twice", sorted({row for row in documented if documented.count(row) > 1}), [])
         self.check_equal("in the tool, not in checks.md", sorted(in_tool - set(documented)), [])
         self.check_equal("in checks.md, not in the tool", sorted(set(documented) - in_tool), [])
-        self.check_equal("number of codes", len({code for code, _ in in_tool}), 117)
+        self.check_equal("number of codes", len({code for code, _ in in_tool}), 118)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Tests of phase 5: the YELT run (tc/yelt/run.py) on the cases of the R campaign."""
 
+import atexit
 import csv
 import json
 import math
@@ -99,7 +100,7 @@ class YeltRunTest(TraceableTestCase):
             dump_r_yelt.R; the tool: python main.py <inputs> <outputs> yelt (tc.run.orchestration) on
             parameters.xlsx with the values of the R case and an ELT run made of the ELT files of the R case, the
             draws given to the step (tc.yelt.run.yelt_step).
-        Expected: exit code 0 and no error; the same files as R (names) in details/yelt_full_size and
+        Expected: exit code 0 and no error; the same files as R (names) in details/yelt_full_size/macro_zones and
             details/weighted_elts (Terrorism, predefined weights); every field the same text or within one unit of
             its 15th significant digit (R sums the means in long double); run_info.json records the years and the
             KPI of each RunID and macro zone; a correlation rounded to -0 written 0, as write.csv (no R campaign
@@ -277,6 +278,85 @@ def compare_folders(test, label, mine_dir, r_dir):
     return fields, exact
 
 
+_BENCHMARK = {}
+
+
+def benchmark_runs():
+    """The runs of BEN-008 and BEN-009, made once: the ELTs of the real entity of paths.BENCHMARK_OFILES made by the
+    import and ELT runs of the tool on the areas of YLT-01, a mapping of its LoBs (segment Property, STEC LoB GS),
+    R (validation/parity/dump_r_yelt.R, with the downsizing) plain and timed, then recording its draws, the tool
+    with R's draws, and the tool alone timed (validation/parity/run_tool_yelt.py). Returns {"root", "inputs",
+    "row" (of cases.csv), "plain" and "recorded" (R's folders), "r_seconds" (ELTs read and simulation), "r_peak",
+    "r_downsizing_seconds", "r_draws_exit" (exit code and errors of the tool with R's draws), "python_seconds",
+    "python_peak", "run_dir" (the tool alone)}."""
+    if _BENCHMARK:
+        return _BENCHMARK
+    holder = tempfile.TemporaryDirectory(prefix="tc_benchmark_yelt_")
+    atexit.register(holder.cleanup)
+    root = Path(holder.name)
+    params = r_params("YLT-01")
+    general = {"entity": "BENCHMARK", "peril": "Terrorism", "currency": params["currency"]}
+    # the ELTs of the real entity, made by the tool
+    inputs = root / "inputs"
+    inputs.mkdir()
+    build_parameters_workbook(inputs / PARAMETERS_FILE, values={
+        "General": general, "Import": {"ofiles_folder": str(BENCHMARK_OFILES)}})
+    import_run, elt_run = root / "py" / "import_run", root / "py" / "elt_run"
+    for script, run_dir in (("run_tool_import.py", import_run), ("run_tool_elt.py", elt_run)):
+        if script == "run_tool_elt.py":
+            build_parameters_workbook(inputs / PARAMETERS_FILE, values={
+                "General": general, "ELT": {"import_run": str(import_run), "area_folder": params["area_folder"]}})
+        process = subprocess.run([sys.executable, str(PARITY_DIR / script), str(inputs), str(run_dir)],
+                                 capture_output=True, text=True)
+        if process.returncode:
+            raise RuntimeError(f"{script}: {process.stdout[-2000:]}{process.stderr[-2000:]}")
+    lobs = json.loads((elt_run / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["areas"]
+    lobs = list(dict.fromkeys(lob for area in lobs.values() for lob in area["lobs"]))
+    mapping = root / "mapping.csv"
+    mapping.write_text("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Harp_Clymene_Lob\n" + "".join(
+        f"GS,Property,BENCHMARK,AGENT,BU,LOB_{n},{lob}\n" for n, lob in enumerate(lobs, start=1)), encoding="utf-8")
+    build_parameters_workbook(inputs / PARAMETERS_FILE, values={"General": general, "YELT": {
+        "elt_run": str(elt_run), "area_folder": params["area_folder"], "hazard_folder": params["hazard_folder"],
+        "clymene_mapping_file": str(mapping), "weighting": "Predefined weights", "simulated_years": 500_000,
+        "severity_floor": 250}})
+    row = {"case": "BEN-008", "peril_type": "TE", "weighting": "1", "elt_folder": str(elt_run / "elt"),
+           "area_folder": params["area_folder"], "hazard_folder": params["hazard_folder"], "weights_file": "",
+           "years": "500000", "severity_floor": "250", "dqr_factor": "1.0", "materiality": "50000",
+           "start_event_id": "1", "mapping_file": str(mapping), "entity": "BENCHMARK",
+           "currency": params["currency"], "full_yelt": "FALSE"}
+    # R: plain (time, memory), then recording its draws
+    plain = root / "r_plain"
+    plain.mkdir()
+    with open(plain / "cases.csv", "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=DUMP_COLUMNS)
+        writer.writeheader()
+        writer.writerow(row)
+    _, r_peak, process = measured([rscript(), PARITY_DIR / "dump_r_yelt.R", R_TOOL_DIR, plain / "cases.csv", plain,
+                                   "plain"], env=r_environment())
+    errors = [path for path in (plain / "BEN-008" / "error.txt", plain / "BEN-008" / "downsizing_error.txt")
+              if path.exists()]
+    if process.returncode or errors:
+        raise RuntimeError(f"R stopped: {' '.join(path.read_text(encoding='utf-8') for path in errors)}"
+                           f"{process.stdout[-2000:]}{process.stderr[-2000:]}")
+    seconds = lambda name: float((plain / "BEN-008" / name).read_text(encoding="utf-8").splitlines()[1])  # noqa
+    recorded = root / "r_recorded"
+    process = run_r_dump([row], recorded)
+    if process.returncode:
+        raise RuntimeError(f"R recording its draws: {process.stderr[-3000:]}")
+    r_draws_exit = run_yelt_case(inputs, root / "py" / "yelt_r_draws", r_draws(recorded / "BEN-008"))
+    # the tool alone: time and memory
+    run_dir = root / "py" / "yelt_run"
+    python_seconds, python_peak, process = measured([sys.executable, PARITY_DIR / "run_tool_yelt.py", inputs,
+                                                     run_dir])
+    if process.returncode:
+        raise RuntimeError(f"run_tool_yelt.py: {process.stdout[-2000:]}{process.stderr[-2000:]}")
+    _BENCHMARK.update({"root": root, "inputs": inputs, "row": row, "plain": plain, "recorded": recorded,
+                       "r_seconds": seconds("seconds.csv"), "r_peak": r_peak,
+                       "r_downsizing_seconds": seconds("downsizing_seconds.csv"), "r_draws_exit": r_draws_exit,
+                       "python_seconds": python_seconds, "python_peak": python_peak, "run_dir": run_dir})
+    return _BENCHMARK
+
+
 class YeltBenchmarkTest(TraceableTestCase):
 
     def test_real_entity_yelt_parity_and_speed(self):
@@ -291,9 +371,10 @@ class YeltBenchmarkTest(TraceableTestCase):
             Terrorism, predefined weights), made by the import and ELT runs of the tool (equal to R's: BEN-007);
             500,000 years, severity floor 250 kg (defaults of the tool); R 3.5.2: validation/parity/dump_r_yelt.R,
             the lines of the R tool from the reading of the ELTs to get_YELT, once recording R's draws and once
-            plain (timed from the reading of the ELTs to the end of get_YELT, peak memory of the process); the
-            tool: python main.py <inputs> <outputs> yelt (validation/parity/run_tool_yelt.py, own process, timed
-            whole, peak memory), and the same run with R's draws.
+            plain (timed from the reading of the ELTs to the end of get_YELT, peak memory of the process, its
+            downsizing included since phase 6); the tool: python main.py <inputs> <outputs> yelt
+            (validation/parity/run_tool_yelt.py, own process, timed whole, downsizing included since phase 6, peak
+            memory), and the same run with R's draws (tests.test_yelt_run.benchmark_runs, shared with BEN-009).
         Expected: with R's draws, the YELT of R (every event, every LoB, within relative 1e-12) and the files R
             writes after the simulation (KPI, 99.5 % scenario, simulated correlation) to the 15th digit; the whole
             Python YELT run faster than R's reading of the ELTs and simulation alone; Python peak memory not above
@@ -306,109 +387,59 @@ class YeltBenchmarkTest(TraceableTestCase):
             self.skipTest(f"real o-files not found: {BENCHMARK_OFILES} (set TC_BENCHMARK_OFILES)")
         if rscript() is None:
             self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
-        params = r_params("YLT-01")
-        general = {"entity": "BENCHMARK", "peril": "Terrorism", "currency": params["currency"]}
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            # the ELTs of the real entity, made by the tool
-            inputs = root / "inputs"
-            inputs.mkdir()
-            build_parameters_workbook(inputs / PARAMETERS_FILE, values={
-                "General": general, "Import": {"ofiles_folder": str(BENCHMARK_OFILES)}})
-            import_run, elt_run = root / "py" / "import_run", root / "py" / "elt_run"
-            for script, run_dir in (("run_tool_import.py", import_run), ("run_tool_elt.py", elt_run)):
-                if script == "run_tool_elt.py":
-                    build_parameters_workbook(inputs / PARAMETERS_FILE, values={
-                        "General": general, "ELT": {"import_run": str(import_run),
-                                                    "area_folder": params["area_folder"]}})
-                process = subprocess.run([sys.executable, str(PARITY_DIR / script), str(inputs), str(run_dir)],
-                                         capture_output=True, text=True)
-                self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
-            lobs = json.loads((elt_run / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["areas"]
-            lobs = list(dict.fromkeys(lob for area in lobs.values() for lob in area["lobs"]))
-            mapping = root / "mapping.csv"
-            mapping.write_text("LobSTEC,Segment,Entity,Network,BusinessUnit,LoBName,Clymene_LoB\n" + "".join(
-                f"GS,Property,BENCHMARK,AGENT,BU,LOB_{n},{lob}\n" for n, lob in enumerate(lobs, start=1)),
-                encoding="utf-8")
-            build_parameters_workbook(inputs / PARAMETERS_FILE, values={"General": general, "YELT": {
-                "elt_run": str(elt_run), "area_folder": params["area_folder"],
-                "hazard_folder": params["hazard_folder"], "clymene_mapping_file": str(mapping),
-                "weighting": "Predefined weights", "simulated_years": 500_000, "severity_floor": 250}})
-            row = {"case": "BEN-008", "peril_type": "TE", "weighting": "1", "elt_folder": str(elt_run / "elt"),
-                   "area_folder": params["area_folder"], "hazard_folder": params["hazard_folder"],
-                   "weights_file": "", "years": "500000", "severity_floor": "250", "dqr_factor": "1.0",
-                   "materiality": "50000", "start_event_id": "1"}
+        runs = benchmark_runs()
+        root, inputs, row, plain, recorded = (runs[key] for key in ("root", "inputs", "row", "plain", "recorded"))
+        r_seconds, r_peak = runs["r_seconds"], runs["r_peak"]
+        python_seconds, python_peak, run_dir = runs["python_seconds"], runs["python_peak"], runs["run_dir"]
+        # the tool with R's draws: R's files
+        self.check_equal("YELT run with R's draws: exit code and errors", runs["r_draws_exit"],
+                         (orchestration.EXIT_DONE, set()))
+        compare_folders(self, "with R's draws, files of the simulation",
+                        root / "py" / "yelt_r_draws" / YELT_DETAILS_DIR,
+                        recorded / "BEN-008" / "YELT_full_size" / "Macro_Zones")
+        referentials = read_referentials(default_referentials_path(TOOL_DIR))
+        allocation, elts, hazard, correlation, settings, weights, _ = simulation_inputs(row, referentials,
+                                                                                        IssueLog())
+        draws = r_draws(recorded / "BEN-008")
+        result = simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
+                          weights=weights, draws=draws, terrorism=True)
+        values, exact = compare_runs(self, "with R's draws, YELT", result, recorded / "BEN-008")
+        self.check_true("values of the YELT compared with R, equal to the bit", values > 1_000_000,
+                        f"{exact:,} of {values:,}")
 
-            # R: plain (time, memory), then recording its draws
-            plain = root / "r_plain"
-            plain.mkdir()
-            with open(plain / "cases.csv", "w", newline="", encoding="utf-8") as handle:
-                writer = csv.DictWriter(handle, fieldnames=DUMP_COLUMNS)
-                writer.writeheader()
-                writer.writerow(row)
-            _, r_peak, process = measured([rscript(), PARITY_DIR / "dump_r_yelt.R", R_TOOL_DIR, plain / "cases.csv",
-                                           plain, "plain"], env=r_environment())
-            self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
-            self.assertFalse((plain / "BEN-008" / "error.txt").exists(), "R stopped")
-            r_seconds = float((plain / "BEN-008" / "seconds.csv").read_text(encoding="utf-8").splitlines()[1])
-            recorded = root / "r_recorded"
-            process = run_r_dump([row], recorded)
-            self.assertEqual(process.returncode, 0, process.stderr[-3000:])
+        # the tool alone: time and memory
+        self.check_true("Python YELT run seconds (whole run) below R's (ELTs read and simulation only)",
+                        python_seconds < r_seconds, f"Python {python_seconds:,.1f} s, R {r_seconds:,.1f} s")
+        if python_peak is not None:
+            self.check_true("Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
+                            f"Python {python_peak / 1e9:.2f} GB, R {(r_peak or 0) / 1e9:.2f} GB")
 
-            # the tool with R's draws: R's files
-            exit_code, errors = run_yelt_case(inputs, root / "py" / "yelt_r_draws", r_draws(recorded / "BEN-008"))
-            self.check_equal("YELT run with R's draws: exit code and errors", (exit_code, errors),
-                             (orchestration.EXIT_DONE, set()))
-            compare_folders(self, "with R's draws, files of the simulation",
-                            root / "py" / "yelt_r_draws" / YELT_DETAILS_DIR,
-                            recorded / "BEN-008" / "YELT_full_size" / "Macro_Zones")
-            referentials = read_referentials(default_referentials_path(TOOL_DIR))
-            allocation, elts, hazard, correlation, settings, weights, _ = simulation_inputs(row, referentials,
-                                                                                            IssueLog())
-            draws = r_draws(recorded / "BEN-008")
-            result = simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
-                              weights=weights, draws=draws, terrorism=True)
-            values, exact = compare_runs(self, "with R's draws, YELT", result, recorded / "BEN-008")
-            self.check_true("values of the YELT compared with R, equal to the bit", values > 1_000_000,
-                            f"{exact:,} of {values:,}")
+        # information: the mean yearly loss
+        expected = expected_yearly_loss(allocation, elts, hazard, settings, weights)
+        kpi = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]["kpi"]
+        r_kpi_file = next((plain / "BEN-008" / "YELT_full_size" / "Macro_Zones").glob("*_simulated_KPI.csv"))
+        r_values = {line.split(",")[0]: line.split(",")[2:5]
+                    for line in r_kpi_file.read_text(encoding="utf-8").splitlines()[1:]}
+        r_means = {area: values[0] for area, values in r_values.items()}
+        for (run_id, zone), (mean, sd) in expected.items():
+            self.check_true(f"{run_id} {zone}: mean yearly loss (information)", True,
+                            f"expected {mean:,.0f} (one year: standard deviation {sd:,.0f}), tool "
+                            f"{kpi[run_id][zone]['mean']:,.0f}, R {float(r_means[f'RunID_{run_id}_{zone}']):,.0f}")
 
-            # the tool alone: time and memory
-            run_dir = root / "py" / "yelt_run"
-            python_seconds, python_peak, process = measured([sys.executable, PARITY_DIR / "run_tool_yelt.py", inputs,
-                                                             run_dir])
-            self.assertEqual(process.returncode, 0, process.stdout[-2000:] + process.stderr[-2000:])
-            self.check_true("Python YELT run seconds (whole run) below R's (ELTs read and simulation only)",
-                            python_seconds < r_seconds, f"Python {python_seconds:,.1f} s, R {r_seconds:,.1f} s")
-            if python_peak is not None:
-                self.check_true("Python peak memory not above R", r_peak is not None and python_peak <= r_peak,
-                                f"Python {python_peak / 1e9:.2f} GB, R {(r_peak or 0) / 1e9:.2f} GB")
-
-            # information: the mean yearly loss
-            expected = expected_yearly_loss(allocation, elts, hazard, settings, weights)
-            kpi = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]["kpi"]
-            r_kpi_file = next((plain / "BEN-008" / "YELT_full_size" / "Macro_Zones").glob("*_simulated_KPI.csv"))
-            r_values = {line.split(",")[0]: line.split(",")[2:5]
-                        for line in r_kpi_file.read_text(encoding="utf-8").splitlines()[1:]}
-            r_means = {area: values[0] for area, values in r_values.items()}
-            for (run_id, zone), (mean, sd) in expected.items():
-                self.check_true(f"{run_id} {zone}: mean yearly loss (information)", True,
-                                f"expected {mean:,.0f} (one year: standard deviation {sd:,.0f}), tool "
-                                f"{kpi[run_id][zone]['mean']:,.0f}, R {float(r_means[f'RunID_{run_id}_{zone}']):,.0f}")
-
-            # information: the KPI of R within the spread of the tool's own draws
-            seeded = [simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
-                               weights=weights, draws=NumpyDraws(seed), terrorism=True) for seed in KPI_SEEDS]
-            for run_id, zone in expected:
-                zones = [result[run_id].macro_zones[zone] for result in seeded]
-                r_mean, r_var, r_tvar = (float(value) for value in r_values[f"RunID_{run_id}_{zone}"])
-                for name, tool_values, r_value in (
-                        ("mean", [z.mean for z in zones], r_mean),
-                        ("99.5 % VaR", [z.scenario_loss for z in zones], r_var),
-                        ("99.5 % TVaR", [z.tail_mean for z in zones], r_tvar)):
-                    tool_values = np.array(tool_values)
-                    sd = tool_values.std(ddof=1)
-                    self.check_true(f"{run_id} {zone}: {name} of R against {len(KPI_SEEDS)} YELT of the tool "
-                                    "(information)", True,
-                                    f"tool {tool_values.mean():,.0f} (standard deviation {sd:,.0f}, "
-                                    f"{tool_values.min():,.0f} to {tool_values.max():,.0f}), R {r_value:,.0f}, "
-                                    f"gap {(r_value - tool_values.mean()) / sd:+.2f} standard deviations")
+        # information: the KPI of R within the spread of the tool's own draws
+        seeded = [simulate(allocation, elts, hazard=hazard, correlation=correlation, settings=settings,
+                           weights=weights, draws=NumpyDraws(seed), terrorism=True) for seed in KPI_SEEDS]
+        for run_id, zone in expected:
+            zones = [result[run_id].macro_zones[zone] for result in seeded]
+            r_mean, r_var, r_tvar = (float(value) for value in r_values[f"RunID_{run_id}_{zone}"])
+            for name, tool_values, r_value in (
+                    ("mean", [z.mean for z in zones], r_mean),
+                    ("99.5 % VaR", [z.scenario_loss for z in zones], r_var),
+                    ("99.5 % TVaR", [z.tail_mean for z in zones], r_tvar)):
+                tool_values = np.array(tool_values)
+                sd = tool_values.std(ddof=1)
+                self.check_true(f"{run_id} {zone}: {name} of R against {len(KPI_SEEDS)} YELT of the tool "
+                                "(information)", True,
+                                f"tool {tool_values.mean():,.0f} (standard deviation {sd:,.0f}, "
+                                f"{tool_values.min():,.0f} to {tool_values.max():,.0f}), R {r_value:,.0f}, "
+                                f"gap {(r_value - tool_values.mean()) / sd:+.2f} standard deviations")

@@ -271,7 +271,28 @@ PHASES = [
           "tc/inputs/weights.py check_class_weights", "YLT-010"),
      ]},
     {"id": 6, "name": "Downsizing and catfiles", "branch": "phase-6-downsizing", "scope": "Downsizing, catfiles, "
-     "AEP / OEP / STEC.", "python": [], "tests": [], "r_evidence": []},
+     "AEP / OEP / STEC. The YELT run goes on after the simulation: YELT in catfile LoBs, its KPI, the 50,000 "
+     "years of the catfiles, the catfiles (segments, no_segment, pool_property, formats f1 and f2) and the AEP, "
+     "OEP and STEC of the result workbook (written in details/downsizing; the workbook is phase 8). Decisions of "
+     "2026-12-31: EVENTID from the first event ID in every catfile (YELT-36), no_segment and the STEC LoBs from "
+     "the rows of the mapping (YELT-37), pool_property without its rows without loss only (YELT-38), STEC of the "
+     "full-size and downsized years in the convergence file.",
+     "python": ["tc/downsizing/lobs.py", "tc/downsizing/years.py", "tc/downsizing/catfiles.py",
+                "tc/downsizing/metrics.py", "tc/yelt/run.py (downsize)",
+                "tc/common/layout.py (YELT_FULL_SIZE_DIR, DOWNSIZING_DIR)",
+                "validation/parity/dump_r_yelt.R (report_downsizing.R lines 1-964)",
+                "validation/parity/dump_r_catfiles.R", "validation/tests/yelt_cases.py (mapping, full-size YELT)"],
+     "tests": _ids("DWN", [1, 2, 3]) + _ids("BEN", [9]),
+     "r_evidence": [
+         ("yelt/3 - report_downsizing.R lines 76-230 and report_downsizing_functions.R from_clymene_to_lob_catfile "
+          "(YELT in catfile LoBs), get_sim_QT (Complete KPI and 99.5 % scenario), lines 382-527 (yearly AEP, the "
+          "50,000 years, convergence file), 530-964 (catfiles: catfile_segment, no_segment, "
+          "from_ManMade_to_pool_catfile, f1 and f2)",
+          "tc/downsizing/lobs.py, years.py, catfiles.py, tc/yelt/run.py downsize", "DWN-001, DWN-002, BEN-009"),
+         ("yelt/3 - report_downsizing.R lines 1085-1182 (Summary_RunID), 1329-1355 (Detail_per_lobs: "
+          "AEP_OEP_per_lob, AEP_OEP_per_lob_segment), 1357-1372 (YELT_Convergence)",
+          "tc/downsizing/metrics.py, tc/yelt/run.py downsize (details/downsizing, run_info.json)", "DWN-003"),
+     ]},
     {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "
      "copied, TC specifics, Decision Helper.", "python": [], "tests": [], "r_evidence": []},
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
