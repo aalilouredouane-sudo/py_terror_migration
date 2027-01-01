@@ -85,7 +85,8 @@ def yelt_inputs(root, case, params=None, **changes):
             "severity_floor": float(params.get("severity_floor") or 0),
             "loss_materiality_threshold": float(params.get("loss_materiality_threshold") or 50000),
             "pgf": float(params.get("pgf") or 0), "pea": float(params.get("pea") or 0),
-            "dqr": float(params.get("dqr") or 0), "first_event_id": int(params.get("start_event_id") or 1)}
+            "dqr": float(params.get("dqr") or 0), "first_event_id": int(params.get("start_event_id") or 1),
+            "full_size_yelt": "Yes" if full_yelt(params) else "No"}
     if params.get("weight_referential_file"):
         yelt["weights_file"] = params["weight_referential_file"]
     build_parameters_workbook(inputs / PARAMETERS_FILE, values={"General": identity(params), "YELT": yelt})
@@ -106,7 +107,13 @@ def run_yelt_case(inputs, run_dir, draws=None):
 
 # ------------------------------------------------------------------------- R's simulation (dump_r_yelt.R)
 DUMP_COLUMNS = ("case", "peril_type", "weighting", "elt_folder", "area_folder", "hazard_folder", "weights_file",
-                "years", "severity_floor", "dqr_factor", "materiality", "start_event_id")
+                "years", "severity_floor", "dqr_factor", "materiality", "start_event_id", "mapping_file", "entity",
+                "currency", "full_yelt")
+
+
+def full_yelt(params):
+    """save_full_yelt of an R case (TRUE, yes...)."""
+    return str(params.get("save_full_yelt", "")).strip().lower() in ("true", "yes", "1")
 
 
 def dump_case(case):
@@ -123,7 +130,9 @@ def dump_case(case):
             "weights_file": params.get("weight_referential_file", ""), "years": params["yelt_trials"],
             "severity_floor": params.get("severity_floor") or "0", "dqr_factor": repr(factor),
             "materiality": params.get("loss_materiality_threshold") or "50000",
-            "start_event_id": params.get("start_event_id") or "1"}
+            "start_event_id": params.get("start_event_id") or "1",
+            "mapping_file": params.get("mapping_clymene_file", ""), "entity": params.get("entity_name", ""),
+            "currency": params.get("currency", ""), "full_yelt": "TRUE" if full_yelt(params) else "FALSE"}
 
 
 def run_r_dump(rows, out):

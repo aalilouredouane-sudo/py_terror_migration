@@ -214,6 +214,7 @@ weights per RunID; one column per area.
 | CHK-MAP-TWICE | error | A Clymene LoB is on two rows: its loss would be counted twice. | Give each Clymene LoB once. |
 | CHK-MAP-UNKNOWN | error | A Clymene LoB of the mapping is neither in the ELTs nor in the supplementation. | Correct the name (the import writes a dot where Clymene has a space). |
 | CHK-MAP-MISSING | error | A LoB of the ELTs or of the supplementation is not in the mapping: its losses would be left out of the catfiles. | Add a row for it. |
+| CHK-CATFILE-SEGMENT | warning | A segment of the mapping has a `_` in its name: as R, the segment of a catfile is the text before the first `_` (Non_Life -> Non), its LoBs go to that catfile. | Name the segments without `_`. |
 
 ## Supplementation
 

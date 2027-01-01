@@ -23,7 +23,15 @@
 #   methods.csv, error.txt         weight method of each area; the error R stops with
 #   seconds.csv                    seconds from the reading of the ELTs to the end of get_YELT
 # and the files R writes itself in YELT_full_size (KPI, scenario detail, simulated correlation).
-# With "plain" (benchmark BEN-008): the draws are not recorded and only seconds.csv and R's own files are written.
+# With "plain" (benchmarks BEN-008, BEN-009): the draws are not recorded and only seconds.csv and R's own files are
+# written.
+#
+# Downsizing (phase 6), when cases.csv has the optional columns mapping_file, entity, currency and full_yelt (TRUE:
+# the full-size YELT written, R save_YELT_full_size), mapping_file not empty: after get_YELT, the lines 1-964 of
+# yelt/3 - report_downsizing.R (yelt/3 - report_downsizing_functions.R sourced), without supplementation, with
+# catfile_target_size 50000 and the return periods of yelt_generation.R line 104: R's files in YELT_full_size
+# (Complete KPI and scenario) and YELT_downsized_final/<RunID> (catfiles, convergence); downsizing_seconds.csv:
+# seconds of these lines; downsizing_error.txt: R's message if they stop (the simulation is recorded all the same).
 
 suppressMessages({
   library(data.table)
@@ -69,10 +77,16 @@ expect(init, 189, "}")
 generator <- readLines(file.path(app_dir, "yelt", "3 - random_loss_generatorF.R"), warn = FALSE)
 expect(generator, 132, "reduce_correlation_matrix <- function(correlation_matrix_raw) {")
 expect(generator, 205, "}")
+downsizing_code <- readLines(file.path(app_dir, "yelt", "3 - report_downsizing.R"), warn = FALSE)
+expect(downsizing_code, 6, "n_trial<-YELT_trial_full_size")
+expect(downsizing_code, 292, "for (z in names(Macro_Zones_simu_results)){")
+expect(downsizing_code, 963, "gc()")
+expect(generation, 104, "RP<-c(2,5,10,20,25,50,100,200,500,1000)")
 
 eval_lines <- function(lines) invisible(capture.output(eval(parse(text = lines), envir = globalenv())))
 source(file.path(app_dir, "start", "0 - functions_load_gross_clymene_exposure.R"))
 invisible(capture.output(source(file.path(app_dir, "yelt", "3 - yelt_functions.R"))))
+invisible(capture.output(source(file.path(app_dir, "yelt", "3 - report_downsizing_functions.R"))))
 eval_lines(init[78:116])
 eval_lines(init[178:189])
 eval_lines(generator[132:205])
@@ -155,6 +169,30 @@ for (k in seq_len(nrow(cases))) {
     NULL
   }, error = function(e) conditionMessage(e))
   fwrite(data.table(seconds = proc.time()[["elapsed"]] - started), file.path(global_output, "seconds.csv"))
+  downsize <- is.null(outcome) && "mapping_file" %in% names(cases) && nzchar(cases$mapping_file[k])
+  if (downsize) {
+    zones_of_simulation <- recorded_zones
+    Zones_simu_results <- result
+    Run_supplementation <- FALSE
+    save_YELT_full_size <- "full_yelt" %in% names(cases) && toupper(cases$full_yelt[k]) == "TRUE"
+    catfile_target_size <- 50000
+    mapping_clymene_catfile <- cases$mapping_file[k]
+    entity_name <- cases$entity[k]
+    local_currency <- cases$currency[k]
+    eval_lines(generation[104])
+    path_dwzd_YELT <- file.path(global_output, "YELT_downsized_final")
+    dir.create(path_dwzd_YELT, showWarnings = FALSE, recursive = TRUE)
+    downsizing_started <- proc.time()[["elapsed"]]
+    downsizing_outcome <- tryCatch({
+      suppressWarnings(eval_lines(downsizing_code[1:964]))
+      NULL
+    }, error = function(e) conditionMessage(e))
+    if (!is.null(downsizing_outcome))         # the simulation is recorded all the same (R stops after it)
+      writeLines(downsizing_outcome, file.path(global_output, "downsizing_error.txt"))
+    fwrite(data.table(seconds = proc.time()[["elapsed"]] - downsizing_started),
+           file.path(global_output, "downsizing_seconds.csv"))
+    recorded_zones <- zones_of_simulation     # the downsizing calls get_sim_QT again: not a macro zone
+  }
   if (plain) {
     if (!is.null(outcome)) writeLines(outcome, file.path(global_output, "error.txt"))
     next

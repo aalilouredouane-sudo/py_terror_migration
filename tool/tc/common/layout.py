@@ -22,12 +22,19 @@ Every module takes these names from here, so that a file is named in one place o
     elt run:
         elt/                        one event loss table (CSV) per area
     yelt run:
-        catfiles/                   every ReMetrica catfile of the run (the deliverable)
+        catfiles/RunID_<run>/       the ReMetrica catfiles of each RunID (the deliverable), with R's names, in the
+                                    formats f1 (; and decimal comma) and f2 (, and decimal point)
+                                    (R: YELT/YELT_Central/YELT_downsized_final/RunID_<run>)
         details/                    technical tables (curves, STEC, KPI...), one CSV per table
             weighted_elts/          Terrorism with the predefined weights: the ELTs weighted as R writes them
                                     (R: Inputs/Weighted_ELTs/Run_Central)
-            yelt_full_size/         KPI, 99.5 % scenario and simulated correlation of each RunID and macro zone,
+            yelt_full_size/         KPI and 99.5 % scenario of each RunID in catfile LoBs, and its full-size YELT
+                                    when asked (R: YELT/YELT_Central/YELT_full_size)
+                macro_zones/        KPI, 99.5 % scenario and simulated correlation of each RunID and macro zone,
                                     with R's names (R: YELT/YELT_Central/YELT_full_size/Macro_Zones)
+            downsizing/             convergence of the downsizing of each RunID (R: in YELT_downsized_final),
+                                    its AEP, OEP and STEC and the convergence of the YELT (R: sheets of the
+                                    result workbook RenYY_..._Results_template)
 
 The folders of each step are filled in the phase that migrates the step; this module grows with them.
 """
@@ -56,4 +63,6 @@ ELT_DIR = "elt"
 CATFILES_DIR = "catfiles"
 DETAILS_DIR = "details"
 WEIGHTED_ELTS_DIR = f"{DETAILS_DIR}/weighted_elts"
-YELT_DETAILS_DIR = f"{DETAILS_DIR}/yelt_full_size"
+YELT_FULL_SIZE_DIR = f"{DETAILS_DIR}/yelt_full_size"
+YELT_DETAILS_DIR = f"{YELT_FULL_SIZE_DIR}/macro_zones"
+DOWNSIZING_DIR = f"{DETAILS_DIR}/downsizing"
