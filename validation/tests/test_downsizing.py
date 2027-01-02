@@ -66,8 +66,8 @@ def linear_cases():
             and r_params(case).get("interpolation", "linear") == "linear"]
 
 
-def compare_catfile(mine, theirs, shifted):
-    """Fields beyond one unit of the 15th digit, or with another decimal mark, between two catfiles (f1: ; and
+def compare_catfile(mine, theirs, shifted, same=same_or_15th_digit):
+    """Fields beyond one unit of the 15th digit (or not the same for same), or with another decimal mark, between two catfiles (f1: ; and
     decimal comma); with shifted, the EVENTID of the tool is R's + 1 (R numbers the events from the first event
     ID - 1, R tool KNOWN_ISSUES YELT-36). Returns (fields, list of the first gaps)."""
     a = mine.read_text(encoding="utf-8").splitlines()
@@ -88,18 +88,28 @@ def compare_catfile(mine, theirs, shifted):
                     far.append(("EVENTID", u, v))
             elif ("," in u, "." in u) != ("," in v, "." in v):        # the decimal mark of the format
                 far.append((header[index], u, v))
-            elif not same_or_15th_digit(u.replace(",", "."), v.replace(",", ".")):
+            elif not same(u.replace(",", "."), v.replace(",", ".")):
                 far.append((header[index], u, v))
     return fields, far[:3]
 
 
-def check_downsizing(test, label, r_dir, run_dir):
+def _compared(mine, theirs, shifted, same, beyond):
+    """compare_catfile with same; the fields beyond the 15th digit go to beyond (when given)."""
+    if beyond is not None and same is not same_or_15th_digit:
+        beyond.extend((theirs.name, *gap) for gap in compare_catfile(mine, theirs, shifted)[1])
+    return compare_catfile(mine, theirs, shifted, same)
+
+
+def check_downsizing(test, label, r_dir, run_dir, same=same_or_15th_digit, beyond=None):
     """Check the downsizing files of a tool run (run_dir) against R's (r_dir: YELT_full_size and
-    YELT_downsized_final of dump_r_yelt.R), as DWN-001 expects; returns (files, fields) compared."""
+    YELT_downsized_final of dump_r_yelt.R), as DWN-001 expects, every field compared with same (default: within
+    one unit of the 15th digit); returns (files, fields) compared. beyond: list receiving (file, column, mine, R's)
+    for the first fields of each file beyond the 15th digit (information, when same is looser)."""
     files = fields = 0
+    gaps = "fields beyond the 15th digit" if same is same_or_15th_digit else f"fields beyond {same.__doc__}"
     for name in sorted((r_dir / R_FULL_SIZE).glob("*.csv")):
-        compared, far = compare_catfile(run_dir / YELT_FULL_SIZE_DIR / name.name, name, False)
-        test.check_equal(f"{label} {name.name}: fields beyond the 15th digit", far, [])
+        compared, far = _compared(run_dir / YELT_FULL_SIZE_DIR / name.name, name, False, same, beyond)
+        test.check_equal(f"{label} {name.name}: {gaps}", far, [])
         files, fields = files + 1, fields + compared
     for run_folder in sorted((r_dir / R_DOWNSIZED).iterdir()):
         mine_dir = run_dir / CATFILES_DIR / run_folder.name
@@ -108,16 +118,16 @@ def check_downsizing(test, label, r_dir, run_dir):
                                                                        mine_dir.glob("*.csv")), r_catfiles)
         for name in r_catfiles:
             shifted = not name.endswith("_no_segment.csv")
-            compared, far = compare_catfile(mine_dir / name, run_folder / name, shifted)
-            test.check_equal(f"{label} {run_folder.name} {name}: fields beyond the 15th digit"
+            compared, far = _compared(mine_dir / name, run_folder / name, shifted, same, beyond)
+            test.check_equal(f"{label} {run_folder.name} {name}: {gaps}"
                              + (" (EVENTID: R's + 1)" if shifted else ""), far, [])
             files, fields = files + 1, fields + compared
         convergence = next(run_folder.glob("*_convergence.csv"))
         mine = (run_dir / DOWNSIZING_DIR / convergence.name).read_text(encoding="utf-8").splitlines()
         theirs = convergence.read_text(encoding="utf-8").splitlines()
         far = [(x, y) for line_a, line_b in zip(mine, theirs)
-               for x, y in zip(line_a.split(","), line_b.split(",")) if not same_or_15th_digit(x, y)]
-        test.check_equal(f"{label} {convergence.name}: R's rows, fields beyond the 15th digit",
+               for x, y in zip(line_a.split(","), line_b.split(",")) if not same(x, y)]
+        test.check_equal(f"{label} {convergence.name}: R's rows, {gaps}",
                          (len(mine) - 1, far[:3]), (len(theirs), []))
         values = {line.split(",")[0]: line.split(",")[1:] for line in theirs[1:]}
         expected = [float(a) - float(b) for a, b in zip(values["200"], values["PP_mean"])]
@@ -126,6 +136,82 @@ def check_downsizing(test, label, r_dir, run_dir):
         test.check_close(f"{label} {convergence.name}: STEC downsized", stec[1], expected[1], rel_tol=1e-12)
         files += 1
     return files, fields
+
+
+def check_figures(test, case, run_dir):
+    """Check the AEP_OEP and YELT_convergence files of a tool run (run_dir) of a case of the R campaign against
+    the result workbook of each RunID of the campaign, as DWN-003 expects; returns (workbooks, values, STEC LoBs
+    not compared: YELT-37)."""
+    close = lambda a, b: abs(float(a) - float(b)) <= max(1e-9 * abs(float(b)), 0.01)   # noqa: E731
+    workbooks = values = stec_lobs_apart = 0
+    mapping = read_catfile_mapping(r_params(case)["mapping_clymene_file"], IssueLog())
+    groups = stec_lob_groups(mapping)
+    columns = ["EVENTID", "YEAR", "AREA", "LAT", "LON", "TNT", "TOTAL_LOSS"] + mapping.catfile_lobs()
+    info = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]["downsizing"]
+    campaign = r_run_folder(case) / "YELT" / "YELT_Central" / R_DOWNSIZED
+    for run_folder in sorted(campaign.iterdir()):
+        run_id = run_folder.name.removeprefix("RunID_")
+        book = r_workbook(next(run_folder.glob("*_Results_template_*.xlsx")))
+        mine = read_figures(run_dir / DOWNSIZING_DIR / FIGURES_FILE.format(run=run_id))
+        far, compared = [], 0
+
+        def compare(where, a, b):
+            nonlocal compared
+            compared += 1
+            if not close(a, b):
+                far.append((where, a, b))
+
+        summary = book["Summary"]
+        for row in summary[1:11]:
+            rp = int(row[0])
+            for index, part in ((1, "property"), (2, "supplement"), (3, "complete")):
+                compare(f"AEP {part} {rp}", mine[("total", part)][f"AEP_{rp}"], row[index])
+                compare(f"OEP {part} {rp}", mine[("total", part)][f"OEP_{rp}"], row[index + 4])
+        for row, statistic in zip(summary[1:6], ("mean", "sd", "non_zero_frequency", "aep_200", "stec")):
+            for index, part in ((10, "property"), (11, "supplement"), (12, "complete")):
+                compare(f"{statistic} {part}", mine[("total", part)][statistic], row[index])
+        blocks = r_blocks(book["Detail_per_lobs"])
+        for level, aep_title, oep_title in (("catfile_lob", "AEP at [lob x segment level]",
+                                             "OEP at [lob x segment level]"),
+                                            ("stec_lob", "AEP at lob level", "OEP at lob level")):
+            names = [name for (lob_level, name) in mine if lob_level == level]
+            aep_header, aep_rows = blocks[aep_title]
+            oep_header, oep_rows = blocks[oep_title]
+            r_names = [name.removeprefix("AEP.") for name in aep_header[1:]]
+            if level == "catfile_lob":
+                test.check_equal(f"{case} {run_id}: catfile LoBs of Detail_per_lobs",
+                                 r_names, [r_column_name(name) for name in names])
+                pairs = list(zip(names, range(1, len(names) + 1)))
+            else:
+                pairs = []
+                for position, name in enumerate(r_names, start=1):
+                    if name in groups and r_grep_is_exact(name, groups, columns):
+                        pairs.append((name, position))
+                    else:
+                        stec_lobs_apart += 1
+            for name, position in pairs:
+                figures = mine[(level, name)]
+                for row, statistic in zip(aep_rows[:3], ("mean", "sd", "non_zero_frequency")):
+                    compare(f"{name} {statistic}", figures[statistic], row[position])
+                for row in aep_rows[3:]:
+                    compare(f"{name} AEP {row[0]}", figures[f"AEP_{int(row[0])}"], row[position])
+                for row in oep_rows:
+                    compare(f"{name} OEP {row[0]}", figures[f"OEP_{int(row[0])}"], row[position])
+        convergence = pd.read_csv(run_dir / DOWNSIZING_DIR / CONVERGENCE_TRIALS_FILE.format(run=run_id))
+        r_rows = book["YELT_Convergence"][1:]
+        test.check_equal(f"{case} {run_id}: N of the convergence", list(convergence["N_simu"]),
+                         [int(row[0]) for row in r_rows])
+        for row, (_, line) in zip(r_rows, convergence.iterrows()):
+            for index, column in ((1, "mean"), (2, "AEP 200"), (3, "STEC")):
+                compare(f"convergence {row[0]} {column}", line[column], row[index])
+        complete = mine[("total", "complete")]
+        for key, statistic in (("stec_downsized", "stec"), ("mean_downsized", "mean"),
+                               ("aep_200_downsized", "aep_200")):
+            compare(f"run_info {key}", info[run_id][key], complete[statistic])
+        test.check_equal(f"{case} {run_id}: values beyond 0.01 or 1e-9 relative of R's workbook",
+                         far[:3], [])
+        workbooks, values = workbooks + 1, values + compared
+    return workbooks, values, stec_lobs_apart
 
 
 _CAMPAIGN = {}
@@ -273,77 +359,11 @@ class DownsizingTest(TraceableTestCase):
             self.skipTest("Rscript of R 3.5.2 not found (set TC_RSCRIPT)")
         runs = campaign_runs()
         self.assertEqual(runs["process"].returncode, 0, runs["process"].stderr[-3000:])
-        close = lambda a, b: abs(float(a) - float(b)) <= max(1e-9 * abs(float(b)), 0.01)   # noqa: E731
         workbooks = values = stec_lobs_apart = 0
         for case in runs["cases"]:
-            run_dir = runs["run_dir"][case]
-            mapping = read_catfile_mapping(r_params(case)["mapping_clymene_file"], IssueLog())
-            groups = stec_lob_groups(mapping)
-            columns = ["EVENTID", "YEAR", "AREA", "LAT", "LON", "TNT", "TOTAL_LOSS"] + mapping.catfile_lobs()
-            info = json.loads((run_dir / RUN_INFO_FILE).read_text(encoding="utf-8"))["outputs"]["yelt"]["downsizing"]
-            campaign = r_run_folder(case) / "YELT" / "YELT_Central" / R_DOWNSIZED
-            for run_folder in sorted(campaign.iterdir()):
-                run_id = run_folder.name.removeprefix("RunID_")
-                book = r_workbook(next(run_folder.glob("*_Results_template_*.xlsx")))
-                mine = read_figures(run_dir / DOWNSIZING_DIR / FIGURES_FILE.format(run=run_id))
-                far, compared = [], 0
-
-                def compare(where, a, b):
-                    nonlocal compared
-                    compared += 1
-                    if not close(a, b):
-                        far.append((where, a, b))
-
-                summary = book["Summary"]
-                for row in summary[1:11]:
-                    rp = int(row[0])
-                    for index, part in ((1, "property"), (2, "supplement"), (3, "complete")):
-                        compare(f"AEP {part} {rp}", mine[("total", part)][f"AEP_{rp}"], row[index])
-                        compare(f"OEP {part} {rp}", mine[("total", part)][f"OEP_{rp}"], row[index + 4])
-                for row, statistic in zip(summary[1:6], ("mean", "sd", "non_zero_frequency", "aep_200", "stec")):
-                    for index, part in ((10, "property"), (11, "supplement"), (12, "complete")):
-                        compare(f"{statistic} {part}", mine[("total", part)][statistic], row[index])
-                blocks = r_blocks(book["Detail_per_lobs"])
-                for level, aep_title, oep_title in (("catfile_lob", "AEP at [lob x segment level]",
-                                                     "OEP at [lob x segment level]"),
-                                                    ("stec_lob", "AEP at lob level", "OEP at lob level")):
-                    names = [name for (lob_level, name) in mine if lob_level == level]
-                    aep_header, aep_rows = blocks[aep_title]
-                    oep_header, oep_rows = blocks[oep_title]
-                    r_names = [name.removeprefix("AEP.") for name in aep_header[1:]]
-                    if level == "catfile_lob":
-                        self.check_equal(f"{case} {run_id}: catfile LoBs of Detail_per_lobs",
-                                         r_names, [r_column_name(name) for name in names])
-                        pairs = list(zip(names, range(1, len(names) + 1)))
-                    else:
-                        pairs = []
-                        for position, name in enumerate(r_names, start=1):
-                            if name in groups and r_grep_is_exact(name, groups, columns):
-                                pairs.append((name, position))
-                            else:
-                                stec_lobs_apart += 1
-                    for name, position in pairs:
-                        figures = mine[(level, name)]
-                        for row, statistic in zip(aep_rows[:3], ("mean", "sd", "non_zero_frequency")):
-                            compare(f"{name} {statistic}", figures[statistic], row[position])
-                        for row in aep_rows[3:]:
-                            compare(f"{name} AEP {row[0]}", figures[f"AEP_{int(row[0])}"], row[position])
-                        for row in oep_rows:
-                            compare(f"{name} OEP {row[0]}", figures[f"OEP_{int(row[0])}"], row[position])
-                convergence = pd.read_csv(run_dir / DOWNSIZING_DIR / CONVERGENCE_TRIALS_FILE.format(run=run_id))
-                r_rows = book["YELT_Convergence"][1:]
-                self.check_equal(f"{case} {run_id}: N of the convergence", list(convergence["N_simu"]),
-                                 [int(row[0]) for row in r_rows])
-                for row, (_, line) in zip(r_rows, convergence.iterrows()):
-                    for index, column in ((1, "mean"), (2, "AEP 200"), (3, "STEC")):
-                        compare(f"convergence {row[0]} {column}", line[column], row[index])
-                complete = mine[("total", "complete")]
-                for key, statistic in (("stec_downsized", "stec"), ("mean_downsized", "mean"),
-                                       ("aep_200_downsized", "aep_200")):
-                    compare(f"run_info {key}", info[run_id][key], complete[statistic])
-                self.check_equal(f"{case} {run_id}: values beyond 0.01 or 1e-9 relative of R's workbook",
-                                 far[:3], [])
-                workbooks, values = workbooks + 1, values + compared
+            counted = check_figures(self, case, runs["run_dir"][case])
+            workbooks, values, stec_lobs_apart = (workbooks + counted[0], values + counted[1],
+                                                  stec_lobs_apart + counted[2])
         self.check_equal("cases compared", len(runs["cases"]), 24)
         self.check_true("workbooks and values compared with R (information)", True,
                         f"{workbooks} workbooks, {values:,} values, {stec_lobs_apart} STEC LoBs R's text search "

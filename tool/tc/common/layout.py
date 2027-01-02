@@ -35,6 +35,9 @@ Every module takes these names from here, so that a file is named in one place o
             downsizing/             convergence of the downsizing of each RunID (R: in YELT_downsized_final),
                                     its AEP, OEP and STEC and the convergence of the YELT (R: sheets of the
                                     result workbook RenYY_..._Results_template)
+            supplementation/RunID_<run>/  with the supplementation: the calibration of the supplemented LoBs
+                                    (frequency, laws, fitting errors) and its checks on the simulated LoBs
+                                    (R: Outputs/1.Frequency, 2.Severity and 3.Reporting/Supp_Central)
 
 The folders of each step are filled in the phase that migrates the step; this module grows with them.
 """
@@ -66,3 +69,4 @@ WEIGHTED_ELTS_DIR = f"{DETAILS_DIR}/weighted_elts"
 YELT_FULL_SIZE_DIR = f"{DETAILS_DIR}/yelt_full_size"
 YELT_DETAILS_DIR = f"{YELT_FULL_SIZE_DIR}/macro_zones"
 DOWNSIZING_DIR = f"{DETAILS_DIR}/downsizing"
+SUPPLEMENTATION_DIR = f"{DETAILS_DIR}/supplementation"

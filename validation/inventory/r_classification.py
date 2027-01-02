@@ -295,7 +295,8 @@ SECTIONS = {
         (35, 36, "Clymene STEC LoB mapping read, column names in lower case", replaced(1),
          "tc/inputs/catfile_mapping.py", "MAP-001; columns Clymene_LoB or Harp_Clymene_Lob"),
         (37, 75, "per RunID: YELT with the supplemented LoBs, supplemented LoBs listed for the report",
-         planned(7), "tc/supplementation/", ""),
+         migrated(7), "tc/yelt/run.py downsize (supplemented YELT), tc/downsizing/metrics.py run_figures",
+         "SPL-001, SPL-009; return periods of the supplementation (YELT-41)"),
         (76, 290, "per RunID: YELT in catfile LoBs, full-size YELT (option), Complete KPI and 99.5 % scenario",
          migrated(6), "tc/downsizing/lobs.py, tc/yelt/run.py downsize",
          "DWN-001; AoC branches inside are left out (" + AOC + ")"),
@@ -314,7 +315,7 @@ SECTIONS = {
         (1, 214, "functions only (see the functions)", planned(6), "-", ""),
     ],
     "supplementation/3 - generalfunctions.R": [
-        (1, 108, "functions only (see the functions)", planned(7), "-", ""),
+        (1, 108, "functions only (see the functions)", replaced(7), "-", ""),
     ],
     "supplementation/3 - datatreatment.R": [
         (1, 110, "supplementation input files read (multiline format, English / French / German)",
@@ -331,7 +332,9 @@ SECTIONS = {
     ],
     "supplementation/3 - fit_scenar.R": [
         (1, 315, "fit of each LoB on its 2 scenarios with the chosen law, plots, error tables",
-         replaced(7), "tc/supplementation/severity.py (multiline)", "Decision Helper as in the multiline tool"),
+         replaced(7), "tc/supplementation/fitting.py, calibration.py, outputs.py (multiline fits)",
+         "SPL-002; every law fitted, the chosen one from Distributions_LoB.csv; plots not written; Decision Helper "
+         "after the migration"),
     ],
     "supplementation/3 - fit_scenar_poisson.R": [
         (1, 569, "functions only (see the functions)", replaced(7), "-", ""),
@@ -340,14 +343,15 @@ SECTIONS = {
         (1, 474, "functions only (see the functions)", replaced(7), "-", ""),
     ],
     "supplementation/3 - fit_custom.R": [
-        (1, 62, "custom LoBs: percentile tables", replaced(7), "tc/supplementation/custom.py (multiline)",
-         "YELT-24: one custom LoB only in R"),
+        (1, 62, "custom LoBs: percentile tables", replaced(7), "tc/supplementation/calibration.py, laws.py Custom",
+         "SPL-001; YELT-24 corrected: every custom LoB"),
         (63, 96, "custom fits saved per AoC step", DECISION, "-", AOC + " (the Central branch is kept)"),
         (97, 100, "clean-up", replaced(7), "-", ""),
     ],
     "supplementation/3 - random_loss_generator.R": [
         (1, 287, "simulation of the supplemented LoBs per RunID, correlated with the property total, inserted "
-                 "in the YELT by rank", planned(7), "tc/supplementation/insertion.py", "YELT-07: several RunIDs"),
+                 "in the YELT by rank", replaced(7), "tc/supplementation/simulation.py, copula.py, outputs.py, run.py",
+         "SPL-001, SPL-003, SPL-008; YELT-07 (several RunIDs) and YELT-40 (miss factors correlated at 1) corrected"),
     ],
     "supplementation/3 - save_inputs.R": [
         (1, 23, "supplementation inputs copied to the outputs", replaced(1), "tc/run/orchestration.py (inputs snapshot)", ""),
@@ -566,10 +570,10 @@ FUNCTIONS = {
     ("yelt/3 - random_loss_generatorF.R", "plot_AEP_OEP"): (DEAD, "-", ""),
     ("yelt/3 - random_loss_generatorF.R", "SMART_trials_incr_plus_1"): (DEAD, "-", ""),
     ("yelt/3 - random_loss_generatorF.R", "get_correlated_sample"): (
-        replaced(7), "tc/supplementation/simulation.py (multiline)", "Gaussian copula"),
+        replaced(7), "tc/supplementation/simulation.py correlated_uniforms", "Gaussian copula; SPL-003"),
     ("yelt/3 - random_loss_generatorF.R", "reduce_correlation_matrix"): (
         migrated(5), "tc/yelt/laws.py (frequency_correlation)",
-        "frequency correlation; YLT-001. The supplementation (phase 7) checks its matrix in tc/inputs/supplementation.py"),
+        "frequency correlation; YLT-001. The supplementation (phase 7): tc/supplementation/copula.py, SPL-003"),
     ("yelt/3 - random_loss_generatorF.R", "new_maps_old_weight"): (DECISION, "-", AOC + " (step 2 only)"),
 
     # yelt/3 - report_downsizing_functions.R
@@ -591,19 +595,19 @@ FUNCTIONS = {
     # supplementation
     ("supplementation/3 - generalfunctions.R", "GF_dirOutput"): (replaced(7), "tc/common/layout.py", ""),
     ("supplementation/3 - generalfunctions.R", "destroy"): (replaced(7), "-", "memory clean-up, not needed"),
-    ("supplementation/3 - generalfunctions.R", "OEP_builder"): (replaced(7), "tc/supplementation/laws.py (multiline)", ""),
+    ("supplementation/3 - generalfunctions.R", "OEP_builder"): (replaced(7), "tc/supplementation/oep.py (multiline)", ""),
     ("supplementation/3 - generalfunctions.R", "Summary_of_Input_parameters.addNew"): (
         replaced(8), "tc/reporting/summary.py", "input parameters in the report"),
     ("supplementation/3 - fit_frequency.R", "fit.MME.nbinom"): (replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
     ("supplementation/3 - fit_frequency.R", "writeFrequency"): (replaced(7), "tc/supplementation/frequency.py (multiline)", ""),
-    **{("supplementation/3 - fit_scenar_poisson.R", name): (replaced(7), "tc/supplementation/severity.py (multiline)", "")
+    **{("supplementation/3 - fit_scenar_poisson.R", name): (replaced(7), "tc/supplementation/fitting.py (multiline)", "")
        for name in ("fit.scenariosOEP.FPoisson.LogNormal", "fit.scenariosOEP.FPoisson.Weibull",
                     "fit.scenariosOEP.FPoisson.ParetoRT", "fit.scenariosOEP.FPoisson.GPareto")},
     **{("supplementation/3 - fit_scenar_poisson.R", name): (DEAD, "-", "never called")
        for name in ("fit.scenariosOEP.LPoisson.LogNormal", "fit.scenariosOEP.LPoisson.Weibull",
                     "fit.scenariosOEP.LPoisson.ParetoRT", "fit.scenariosOEP.LPoisson.GPareto",
                     "fit.scenariosOEP.FPoisson.Custom")},
-    **{("supplementation/3 - fit_scenar_negbin.R", name): (replaced(7), "tc/supplementation/severity.py (multiline)", "")
+    **{("supplementation/3 - fit_scenar_negbin.R", name): (replaced(7), "tc/supplementation/fitting.py (multiline)", "")
        for name in ("BN.OEP.Compute", "fit.scenariosOEP.BinNeg.LogNormal", "fit.scenariosOEP.BinNeg.Weibull",
                     "fit.scenariosOEP.BinNeg.ParetoRT", "fit.scenariosOEP.BinNeg.GPareto")},
     ("supplementation/3 - fit_scenar_negbin.R", "fit.scenariosOEP.BinNeg.Custom"): (DEAD, "-", "never called"),

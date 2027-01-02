@@ -7,7 +7,8 @@
                     one year kept every simulated years / 50,000, the last of each block: positions k * step,
                     k = 1..50,000 (R seq(0, n, by = n / 50000), position 0 giving no row); the catfiles keep
                     these years in their order (R sort)
-    return period   the AEP of a return period RP is the value at the position ceiling(n (1 - 1 / RP)) of the
+    return period   (RETURN_PERIODS; with the supplementation SUPPLEMENTATION_RETURN_PERIODS, as R) the AEP of a
+                    return period RP is the value at the position ceiling(n (1 - 1 / RP)) of the
                     sorted AEPs (R order(...)[ceiling(n * (1 - 1 / RP))])
     convergence     RunID_<run>_Final_YELT_Complete_simulation_downsizing_convergence.csv: AEP of each RP, mean
                     (PP_mean) and standard deviation (PP_sd) of the yearly losses, simulated and downsized (R);
@@ -25,6 +26,10 @@ from tc.common.csv_format import fwrite_number
 
 CATFILE_YEARS = 50_000                                     # R catfile_target_size
 RETURN_PERIODS = (2, 5, 10, 20, 25, 50, 100, 200, 500, 1000)   # R RP (yelt/3 - yelt_generation.R line 104)
+# With the supplementation, supplementation/3 - random_loss_generator.R line 37 replaces the global RP of R before the
+# downsizing: its return periods are those of the convergence file and of the figures (reproduced as R).
+SUPPLEMENTATION_RETURN_PERIODS = (2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250,
+                                  333, 500, 1000, 2000, 10000)
 STEC_RETURN_PERIOD = 200
 CONVERGENCE_FILE = "RunID_{run}_Final_YELT_Complete_simulation_downsizing_convergence.csv"
 
@@ -66,11 +71,12 @@ def stec(values):
     return return_period_values(values, (STEC_RETURN_PERIOD,))[0] - mean(values)
 
 
-def convergence_csv(aep, kept):
+def convergence_csv(aep, kept, return_periods=RETURN_PERIODS):
     """The convergence file of a RunID (write.csv, quote = FALSE): R's rows, then the STEC of both."""
     downsized = aep[kept - 1]
     lines = ["RP,Gross_AEP,Gross_AEP_dwnzd"]
-    for rp, full, small in zip(RETURN_PERIODS, return_period_values(aep), return_period_values(downsized)):
+    for rp, full, small in zip(return_periods, return_period_values(aep, return_periods),
+                               return_period_values(downsized, return_periods)):
         lines.append(f"{rp},{fwrite_number(full)},{fwrite_number(small)}")
     lines.append(f"PP_mean,{fwrite_number(mean(aep))},{fwrite_number(mean(downsized))}")
     lines.append(f"PP_sd,{fwrite_number(float(np.std(aep, ddof=1)))},"

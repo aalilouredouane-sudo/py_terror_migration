@@ -293,8 +293,36 @@ PHASES = [
           "AEP_OEP_per_lob, AEP_OEP_per_lob_segment), 1357-1372 (YELT_Convergence)",
           "tc/downsizing/metrics.py, tc/yelt/run.py downsize (details/downsizing, run_info.json)", "DWN-003"),
      ]},
-    {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Multiline modules "
-     "copied, TC specifics, Decision Helper.", "python": [], "tests": [], "r_evidence": []},
+    {"id": 7, "name": "Supplementation", "branch": "phase-7-supplementation", "scope": "Supplementation of the "
+     "YELT: per RunID, the frequency of the events with a loss, the fit of the four laws on the scenarios of each "
+     "LoB (modules of the multiline tool copied), custom LoBs, the losses drawn with a copula with the property "
+     "and thinned by correlated miss factors, the Suppl_* files; the downsizing and the catfiles then take the "
+     "supplemented YELT. Decisions of phase 7: several RunIDs (YELT-07), fitted and custom LoBs (YELT-06), two "
+     "custom LoBs (YELT-24) and miss factors correlated at 1 (YELT-40) corrected; exact Pareto RT quantile "
+     "(YELT-42); a LoB without law stops the run; the Decision Helper after the migration.",
+     "python": ["tc/supplementation/laws.py", "tc/supplementation/optimizer.py", "tc/supplementation/oep.py",
+                "tc/supplementation/frequency.py", "tc/supplementation/fitting.py", "tc/supplementation/copula.py",
+                "tc/supplementation/calibration.py", "tc/supplementation/simulation.py",
+                "tc/supplementation/outputs.py", "tc/supplementation/run.py",
+                "tc/yelt/run.py (supplement, downsize with the supplemented YELT)",
+                "tc/yelt/draws.py (stream supplementation)", "tc/downsizing/years.py, metrics.py (return periods "
+                "of the supplementation, property and supplement figures)",
+                "validation/parity/dump_r_yelt.R (run_supplementation)",
+                "validation/tests/yelt_cases.py (supplementation inputs, R's draws, r_arithmetic)"],
+     "tests": _ids("SPL", [1, 2, 3, 4, 5, 6, 7, 8, 9]) + _ids("BEN", [10]),
+     "r_evidence": [
+         ("supplementation/3 - fit_scenar_param.R, 3 - fit_frequency.R (frequency of the YELT, thinning)",
+          "tc/supplementation/frequency.py, calibration.py", "SPL-002"),
+         ("supplementation/3 - fit_scenar.R, 3 - fit_custom.R, 3 - save_inputs.R (fits of the four laws, custom "
+          "LoBs, Frequency / Severity / fitting_errors / lob_freq_info files)",
+          "tc/supplementation/fitting.py, calibration.py, outputs.py", "SPL-001, SPL-002, SPL-006"),
+         ("supplementation/3 - random_loss_generator.R (copula, ranks, miss factors, supplemented YELT, Suppl_* "
+          "files), yelt/3 - random_loss_generatorF.R (reduce_correlation_matrix, get_correlated_sample)",
+          "tc/supplementation/copula.py, simulation.py, outputs.py", "SPL-001, SPL-003, SPL-004, SPL-005, SPL-008"),
+         ("run_yelt.R lines 248-436 (the Shiny sequence of the supplementation), yelt/3 - report_downsizing.R "
+          "with Run_supplementation (yearly_complete, return periods of the supplementation)",
+          "tc/supplementation/run.py, tc/yelt/run.py, tc/downsizing/metrics.py", "SPL-001, SPL-007, SPL-009"),
+     ]},
     {"id": 8, "name": "Reports and maps", "branch": "phase-8-reports", "scope": "report.html, summary.xlsx, "
      "maps (among them the maps of the import: sites and NIV per city, top 10 and top 100 industrial sites).", "python": [], "tests": [], "r_evidence": []},
     {"id": 9, "name": "Finalisation and delivery", "branch": "phase-9-delivery", "scope": "End-to-end parity, "

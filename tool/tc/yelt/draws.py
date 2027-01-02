@@ -10,7 +10,9 @@ instance the uniforms R drew) and check the rest of the computation exactly:
     stream(key)                    the source of a part of the YELT, started again at each call, as R calls
                                    set.seed before it: ("frequency",) for the numbers of events (R set.seed(0)),
                                    ("zones", n) for the areas and charges of the n-th country (R
-                                   set.seed(seed_country)). A source of given draws returns itself: the draws
+                                   set.seed(seed_country)), ("supplementation", k) for the supplemented
+                                   losses of the k-th RunID (R set.seed(0) before the supplementation, one
+                                   stream for every RunID). A source of given draws returns itself: the draws
                                    are taken in the order R made them.
 
 R's generator (Mersenne-Twister with R's seeding and inversion) is not reproduced (migration plan, section 4): the
@@ -20,7 +22,7 @@ YELT of the tool equals R's in law, not draw by draw. Default: numpy's PCG64 wit
 import numpy as np
 
 DEFAULT_SEED = 0
-_STREAMS = {"frequency": 0, "zones": 1}
+_STREAMS = {"frequency": 0, "zones": 1, "supplementation": 2}
 
 
 def _below(values, low, high):

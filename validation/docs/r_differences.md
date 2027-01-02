@@ -164,3 +164,24 @@ that handles it is done. Treatment of the R bugs (decision of 2026-12-26):
 | Mapping values `NA` written empty in pool_property (fread reads them as NA) | the same | - |
 | Result workbook: Summary, Detail_per_lobs, YELT_Convergence (AEP, OEP, mean, sd, frequency, AEP 200, STEC) | `details/downsizing/RunID_<run>_AEP_OEP.csv` and `RunID_<run>_YELT_convergence.csv`, R's values within 0.01 or 1e-9 (DWN-003); mean, AEP 200 and STEC also in `run_info.json`; the workbook is phase 8 | the figures before their presentation |
 | AEP per city (sheets AEP City of the workbook) | phase 8 | with the workbook |
+
+### Phase 7 - Supplementation (in progress)
+
+| R | Python | Reason |
+|---|---|---|
+| Frequency of the YELT, fits of the four laws, custom LoBs, copula with the property, miss factors, supplemented YELT, `Suppl_*` files, catfiles of the supplemented YELT, figures of the result workbook split into property and supplement | the same (`tc/supplementation`, `details/supplementation/RunID_<run>/`), every field within 0.01 or 1e-9 on the 20 cases of the campaign R supplements or stops in (SPL-001 to SPL-003, SPL-009), with R's draws and R's Pareto RT quantile | - |
+| Draws of R (`set.seed(0)` before the supplementation, `rnorm`) | numpy, stream `("supplementation", k)` of the k-th RunID; R's draws only in `validation/` (SPL-007) | decision of phase 5 |
+| Pareto RT quantile `u (1 - p (1 - (u/T)^alpha))^(-1/alpha)`: up to 1e-5 (relative) lost for a tiny alpha (9.3e-12 in SUP-01, YELT-42) | computed in log space near 1, exact within 1e-14 (SPL-004); losses of such a LoB within 1e-4 of R's | exact value, no code to copy R's rounding |
+| Weibull quantile: a few losses differ from R's at the 15th digit in Conflagration (up to 8e-8 in the catfiles) | the same formula, the gap counted in SPL-001 | within 0.01 |
+| With supplementation, `random_loss_generator.R` redefines the global `RP` (2 ... 10,000, 25 values): the convergence file and the figures use these return periods (YELT-41) | the same return periods when the run is supplemented (`SUPPLEMENTATION_RETURN_PERIODS`) | as R |
+| Several RunIDs: the next RunID is never fitted (YELT-07) | every RunID calibrated then supplemented (SUP-13 in SPL-001) | decision of phase 7 |
+| Fitted and custom LoBs together: R starts before the custom LoB and stops (YELT-06) | both kinds in one run (SUP-16) | decision of phase 7 |
+| Two custom LoBs or more: only LoBs 1, 3, 5... loaded, R stops (YELT-24) | every custom LoB (SUP-15) | decision of phase 7 |
+| Miss factor correlation 1: the miss factor of the first LoB applied to every LoB, without message (YELT-40) | one uniform for all the LoBs, compared to the miss factor of each LoB (SPL-008) | decision of phase 7 |
+| No event with a loss in the YELT of a RunID, the chosen law cannot be fitted | blocking errors `CHK-SUPP-FREQUENCY`, `CHK-SUPP-FIT` before any catfile (SPL-006) | R stops or writes an unusable law |
+| Scenario return periods below 1 / frequency (YELT-09), law not reproducing the scenarios, bounded GPD below the PML: accepted without a word | warnings `CHK-SUPP-RP`, `CHK-SUPP-SCENARIO-GAP`, `CHK-SUPP-BOUNDED-LAW` (SPL-006) | reproduced with a warning |
+| Scenario check at RP 200 below the return period of the first event of the LoB: NA, except the GPD of the DistributionS4 reconstruction (negative loss, SUP-03) | NA for every law | the reconstruction of DistributionS4 extrapolates |
+| The LoBs of every file reordered on the correlation matrix, the law of a LoB taken by its name | the same (SPL-005); the multiline bug of the law order (BUG-006) does not exist in TC | - |
+| Table of a custom law in `Custom Distribution-<time of the run>.csv`, named in `Severity_<LoB>.csv` with its full path | `Severity_<LoB>_table.csv`, named without path | the same name at every run |
+| Plots of the fits and of the AEP / OEP (`*.jpeg`, `AEP_OEP_plot.png`), `option_choices*.csv`, `fitting_errors.csv` and `lob_freq_info.csv` of the last LoB | not written | the outputs are to be reduced after the migration |
+| Decision Helper of the severity choice | after the migration | decision of phase 7 |

@@ -241,6 +241,17 @@ separator are found in each file.
 | CHK-SUPP-LAW | warning | Pareto Right Truncated has one free parameter and generally cannot match both scenarios. | Prefer Generalized Pareto. |
 | CHK-SUPP-CUSTOM | error | The custom table has fewer than two percentiles, percentiles not increasing from 0 to 1, negative losses or losses that decrease. | Percentile 0: threshold of the LoB, percentile 1: its PML. |
 
+Calibration of each RunID of a supplemented YELT run, after the simulation and before the
+downsizing (an error stops the run before any catfile).
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| CHK-SUPP-FREQUENCY | error | The YELT of a RunID has no event with a loss: the frequency of the supplemented LoBs (that of the events with a property loss) cannot be calibrated. | Check the ELTs and the allocation of the RunID. |
+| CHK-SUPP-FIT | error | The law chosen for a LoB cannot be fitted on its scenarios. | Choose another law: the message lists those fitted and their errors. |
+| CHK-SUPP-RP | warning | The return period of the first scenario is below the smallest one the frequency of the LoB allows (1 / frequency after the miss factor): the fit is degenerate, as in R. | Give scenarios of return periods above 1 / frequency of the LoB. |
+| CHK-SUPP-SCENARIO-GAP | warning | The fitted law misses a scenario loss by more than 1 %. | Check the law: the message lists those reproducing both scenarios. |
+| CHK-SUPP-BOUNDED-LAW | warning | The fitted law cannot exceed a loss below the PML (Generalized Pareto with a negative shape). | If larger losses are possible, choose another law or review the scenarios. |
+
 ## Previous run
 
 The ELT is given the folder of an import run, the YELT the folder of an ELT run, both written by
