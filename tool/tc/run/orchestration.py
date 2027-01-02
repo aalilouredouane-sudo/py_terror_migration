@@ -8,7 +8,7 @@ Order of a run:
        (tc/inputs/run_inputs.py, with referentials.xlsx): every problem is listed, the run stops before
        the step;
     4. run the step (filled phase by phase: import in phase 2 (tc/exposure/run.py), elt in phase 4 (tc/elt/run.py), yelt in phases 5 to 7 (tc/yelt/run.py: simulation in phase 5),
-       decision-helper in phase 7);
+       decision-helper in phase 7 (tc/decision/run.py));
     5. write logs/input_checks.csv and run_info.json (read by the next runs, with inputs_snapshot/ copied
        after the settings: tc/run/run_info.py) and say how the run ended.
 
@@ -30,6 +30,7 @@ from tc import __version__
 from tc.common.issues import IssueLog
 from tc.common.layout import CHECKS_FILE, PARAMETERS_FILE, RUN_LOG_FILE
 from tc.common.logs import close_logging, log_issues, setup_logging
+from tc.decision.run import run_decision_helper
 from tc.elt.run import run_elt
 from tc.exposure.run import run_import
 from tc.yelt.run import run_yelt
@@ -53,7 +54,7 @@ STEPS = {
     "import": run_import,
     "elt": run_elt,
     "yelt": run_yelt,
-    "decision-helper": None,
+    "decision-helper": run_decision_helper,
 }
 PLANNED_PHASE = {"import": 2, "elt": 4, "yelt": "5 to 7", "decision-helper": 7}
 

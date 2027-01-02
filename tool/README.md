@@ -31,6 +31,20 @@ python main.py <inputs> <outputs> decision-helper        severity law of each su
 | 2 | the run stopped on an unexpected error, see the end of `logs/run.log` |
 | 3 | the run type is not available yet in this version |
 
+## Choosing the severity laws of the supplementation
+
+`decision-helper` reads the same `parameters.xlsx` as `yelt` (sheets YELT and Supplementation) and
+the supplementation folder, where `Distributions_LoB.csv` is optional. It simulates the property
+YELT of every RunID as `yelt` does (the frequency of a supplemented LoB is the one of the YELT of
+its RunID), fits every law on the scenarios of every LoB and writes:
+
+- `decision_helper.html`: how to choose, a summary of the LoBs, and a card per RunID and LoB (OEP
+  of every law against the scenarios and the PML, what each law implies, flags);
+- `decision_helper.xlsx` and `details/decision_helper_*.csv`: the same figures in tables;
+- `proposed_inputs/Distributions_LoB.csv`: the Lognormal for every LoB it reproduces in every
+  RunID; copy it into the supplementation folder (change a law where you have a reason to), then
+  run `yelt` with Supplementation = Yes.
+
 Every check code of `logs/input_checks.csv` is explained in [checks.md](checks.md): what it means
 and what to do.
 

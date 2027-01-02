@@ -86,9 +86,11 @@ def run_yelt(settings, run_dir, log, mapping_done=False):
     return yelt_step(settings, run_dir, log, NumpyDraws())
 
 
-def yelt_step(settings, run_dir, log, draws):
-    """The YELT step with a source of draws (tests: the draws R made, tc.yelt.draws.GivenDraws)."""
-    started = time.perf_counter()
+def property_yelt(settings, log, draws, weighted_dir=None):
+    """(results {RunID: RunYelt}, frequency correlation, SimulationSettings) of the property YELT of every RunID, from
+    the ELTs of the ELT run weighted and simulated as the yelt run does; None when the weighting of the ELTs found a
+    problem (errors in the log). weighted_dir: where the weighted ELTs are written (Terrorism with the predefined
+    weights), None: not written. Also used by the decision helper (tc/decision/run.py)."""
     data = settings.files
     terrorism = settings.peril == "Terrorism"
     weighting = settings.get(YELT_SHEET, "weighting")
@@ -96,11 +98,12 @@ def yelt_step(settings, run_dir, log, draws):
     elt_run = settings.get(YELT_SHEET, "elt_run")
     allocated = set(allocation.allocated_areas())
     files = {area: elt_run / entry["file"] for area, entry in elt_areas(data["elt_run"]).items() if area in allocated}
-    weighted_dir = run_dir / WEIGHTED_ELTS_DIR if terrorism and weighting == PREDEFINED else None
+    if not (terrorism and weighting == PREDEFINED):
+        weighted_dir = None
     elts = yelt_elts(files, weighting=weighting, terrorism=terrorism, referentials=settings.referentials, log=log,
                      areas=data.get("areas"), weights=data.get("weights"), weighted_dir=weighted_dir)
     if log.codes(ERROR):
-        return EXIT_INPUT_ERRORS
+        return None
     correlation, errors = frequency_correlation_of(settings.referentials, allocation.macro_zones, terrorism)
     if correlation is None:            # the matrix of referentials.xlsx is checked by the tests of the tool
         raise ValueError(f"FREQ_CORRELATION of referentials.xlsx: {'; '.join(errors)}")
@@ -109,6 +112,17 @@ def yelt_step(settings, run_dir, log, draws):
                 f"{len(set(allocation.macro_zones))} macro zone(s), {len(elts)} area(s)")
     results = simulate(allocation, elts, hazard=data["hazard"], correlation=correlation, settings=simulation,
                        weights=data.get("weights"), draws=draws, terrorism=terrorism)
+    return results, correlation, simulation
+
+
+def yelt_step(settings, run_dir, log, draws):
+    """The YELT step with a source of draws (tests: the draws R made, tc.yelt.draws.GivenDraws)."""
+    started = time.perf_counter()
+    data = settings.files
+    simulated = property_yelt(settings, log, draws, run_dir / WEIGHTED_ELTS_DIR)
+    if simulated is None:
+        return EXIT_INPUT_ERRORS
+    results, correlation, simulation = simulated
     details = run_dir / YELT_DETAILS_DIR
     write_details(results, correlation, simulation, details)
     for run_id, run in results.items():

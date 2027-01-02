@@ -40,6 +40,10 @@ Checks (every problem is added to the IssueLog):
     CHK-SUPP-LAW          severity law unknown (R: SUP-20); Pareto Right Truncated (warning)
     CHK-SUPP-CUSTOM       custom table: percentiles from 0 to 1 strictly increasing, losses >= 0 not decreasing
 
+Decision helper run (current_laws_only=True): Distributions_LoB.csv is optional, it only gives the current law of
+each fitted LoB; an unknown law or a fitted LoB without law is the warning DH-CURRENT-LAW (no current law shown for
+the LoB) instead of CHK-SUPP-LAW and CHK-SUPP-LOB-SETS.
+
 The return periods of the scenarios must be above 1 / frequency of the LoB (R: YELT-09, degenerate fit
 otherwise): the frequency is the one of the YELT, checked with the simulation.
 """
@@ -87,6 +91,7 @@ class Supplementation:
     correlation: np.ndarray = None                       # in the order of lobs
     scenarios: dict = field(default_factory=dict)        # fitted LoB -> {threshold, return_period_1, ...}
     laws: dict = field(default_factory=dict)             # fitted LoB -> law name (LAW_NAMES values)
+    laws_file: bool = False                              # Distributions_LoB.csv was read
     custom_percentiles: np.ndarray = None
     custom_losses: dict = field(default_factory=dict)    # custom LoB -> np.ndarray of losses
     formats: dict = field(default_factory=dict)          # file -> CsvFormat
@@ -266,7 +271,7 @@ class _Reader:
 
 
 # ------------------------------------------------------------------------------------ checks
-def _check_lob_sets(reader, miss_factors, lobs, scenarios, laws, custom_lobs):
+def _check_lob_sets(reader, miss_factors, lobs, scenarios, laws, custom_lobs, current_laws_only=False):
     log, reference = reader.log, set(miss_factors)
     both = set(scenarios or ()) & set(custom_lobs or ())
     if both:
@@ -284,7 +289,10 @@ def _check_lob_sets(reader, miss_factors, lobs, scenarios, laws, custom_lobs):
                          hint="every LoB in every file, any order (R stops: \"the inputs are not coherent\")")
     if scenarios and laws is not None:
         missing, extra = set(scenarios) - set(laws), set(laws) - set(scenarios)
-        if missing:
+        if missing and current_laws_only:
+            log.warning("DH-CURRENT-LAW", f"no current law for the fitted LoB(s) {_names(missing)}",
+                        DISTRIBUTIONS_FILE, hint="the decision helper proposes one")
+        elif missing:
             reader.error("CHK-SUPP-LOB-SETS", f"no law for the fitted LoB(s) {_names(missing)}", DISTRIBUTIONS_FILE,
                          hint="one row per LoB of " + SCENARIOS_FILE)
         if extra:
@@ -354,17 +362,21 @@ def _check_scenarios(reader, scenarios):
                                SCENARIOS_FILE, lob)
 
 
-def _check_laws(reader, laws, scenarios):
+def _check_laws(reader, laws, scenarios, current_laws_only=False):
     resolved = {}
     for lob, name in (laws or {}).items():
         if lob not in (scenarios or {}):
             continue
         law = LAW_NAMES.get(" ".join(name.split()).lower())
+        if law is None and current_laws_only:
+            reader.log.warning("DH-CURRENT-LAW", f"unknown severity law '{name}': no current law shown",
+                               DISTRIBUTIONS_FILE, lob, hint=f"allowed: {LOGNORMAL}, {WEIBULL}, {GPD}, {PARETO_RT}")
+            continue
         if law is None:
             reader.error("CHK-SUPP-LAW", f"unknown severity law '{name}'", DISTRIBUTIONS_FILE, lob,
                          hint=f"allowed: {LOGNORMAL}, {WEIBULL}, {GPD}, {PARETO_RT}")
             continue
-        if law == PARETO_RT:
+        if law == PARETO_RT and not current_laws_only:
             reader.log.warning("CHK-SUPP-LAW", f"{PARETO_RT} has one free parameter and generally cannot match both "
                                "scenarios", DISTRIBUTIONS_FILE, lob, hint=f"prefer {GPD}")
         resolved[lob] = law
@@ -392,8 +404,9 @@ def _check_custom(reader, percentiles, losses):
             reader.error("CHK-SUPP-CUSTOM", "losses must not decrease when the percentile increases", CUSTOM_FILE, lob)
 
 
-def read_supplementation(folder, log, property_correlation=None):
-    """Read and check the supplementation folder; the Supplementation, or None when there are errors."""
+def read_supplementation(folder, log, property_correlation=None, current_laws_only=False):
+    """Read and check the supplementation folder; the Supplementation, or None when there are errors.
+    current_laws_only: decision helper run, Distributions_LoB.csv optional (see the module docstring)."""
     reader = _Reader(folder, log)
     miss_factors = reader.miss_factors()
     correlation = reader.correlation()
@@ -403,18 +416,18 @@ def read_supplementation(folder, log, property_correlation=None):
     if not (reader.folder / SCENARIOS_FILE).is_file() and not (reader.folder / CUSTOM_FILE).is_file():
         reader.error("CHK-SUPP-FILE", f"no severity file: give {SCENARIOS_FILE} (fitted LoBs, with "
                      f"{DISTRIBUTIONS_FILE}) and/or {CUSTOM_FILE} (custom LoBs)", reader.folder.name)
-    laws = reader.laws(required=bool(scenarios))
+    laws = reader.laws(required=bool(scenarios) and not current_laws_only)
 
     lobs, values = correlation if correlation is not None else ([], None)
     if miss_factors is not None and correlation is not None:
-        _check_lob_sets(reader, miss_factors, lobs, scenarios, laws, custom_losses)
+        _check_lob_sets(reader, miss_factors, lobs, scenarios, laws, custom_losses, current_laws_only)
     for lob, value in (miss_factors or {}).items():
         if value is not None and not 0.0 <= value < 1.0:
             reader.error("CHK-SUPP-MISS-FACTOR", f"miss factor {value:g} outside [0, 1)", MISS_FACTORS_FILE, lob,
                          hint="0: the LoB is hit by every event; 0.2: 20 % of the events miss it")
     _check_correlation(reader, lobs, values, property_correlation)
     _check_scenarios(reader, scenarios)
-    resolved_laws = _check_laws(reader, laws, scenarios)
+    resolved_laws = _check_laws(reader, laws, scenarios, current_laws_only)
     _check_custom(reader, custom_percentiles, custom_losses or {})
     if not reader.ok:
         return None
@@ -423,5 +436,6 @@ def read_supplementation(folder, log, property_correlation=None):
     result.miss_factors = {lob: miss_factors[lob] for lob in lobs}
     result.scenarios = scenarios or {}
     result.laws = resolved_laws
+    result.laws_file = laws is not None
     result.custom_percentiles, result.custom_losses = custom_percentiles, custom_losses or {}
     return result

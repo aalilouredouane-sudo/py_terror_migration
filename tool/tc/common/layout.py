@@ -38,6 +38,14 @@ Every module takes these names from here, so that a file is named in one place o
             supplementation/RunID_<run>/  with the supplementation: the calibration of the supplemented LoBs
                                     (frequency, laws, fitting errors) and its checks on the simulated LoBs
                                     (R: Outputs/1.Frequency, 2.Severity and 3.Reporting/Supp_Central)
+    decision-helper run:
+        decision_helper.html        the severity law of each supplemented LoB: one self-contained page, a card per
+                                    RunID and LoB (OEP of every law against the scenarios and the PML, flags)
+        decision_helper.xlsx        Read me, LoBs, Laws (the two tables of details/)
+        proposed_inputs/Distributions_LoB.csv   the law proposed for each fitted LoB, to copy into the
+                                    supplementation folder
+        details/decision_helper_lobs.csv, details/decision_helper_laws.csv   one row per RunID and LoB, one row
+                                    per RunID, LoB and law
 
 The folders of each step are filled in the phase that migrates the step; this module grows with them.
 """
@@ -70,3 +78,8 @@ YELT_FULL_SIZE_DIR = f"{DETAILS_DIR}/yelt_full_size"
 YELT_DETAILS_DIR = f"{YELT_FULL_SIZE_DIR}/macro_zones"
 DOWNSIZING_DIR = f"{DETAILS_DIR}/downsizing"
 SUPPLEMENTATION_DIR = f"{DETAILS_DIR}/supplementation"
+DECISION_REPORT_FILE = "decision_helper.html"
+DECISION_EXCEL_FILE = "decision_helper.xlsx"
+PROPOSED_INPUTS_DIR = "proposed_inputs"
+DECISION_LOBS_TABLE = f"{DETAILS_DIR}/decision_helper_lobs.csv"
+DECISION_LAWS_TABLE = f"{DETAILS_DIR}/decision_helper_laws.csv"
