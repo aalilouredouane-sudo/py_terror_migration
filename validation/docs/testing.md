@@ -40,8 +40,8 @@ test belongs to no phase or to two phases (`tests/phases.py`).
 | `SIM` | YELT simulation |
 | `DWN` | downsizing |
 | `OUT` | output files (catfiles, CSV) |
-| `SUP` | supplementation |
-| `DH` | decision helper |
+| `SPL` | supplementation (`SUP-xx`: the cases of the R campaign) |
+| `DHL` | decision helper (`DH-` is the prefix of its flags) |
 | `RPT` | reports and maps |
 | `WIN` | robustness on Windows PCs |
 | `PAR` | parity with the R tool |

@@ -333,8 +333,8 @@ SECTIONS = {
     "supplementation/3 - fit_scenar.R": [
         (1, 315, "fit of each LoB on its 2 scenarios with the chosen law, plots, error tables",
          replaced(7), "tc/supplementation/fitting.py, calibration.py, outputs.py (multiline fits)",
-         "SPL-002; every law fitted, the chosen one from Distributions_LoB.csv; plots not written; Decision Helper "
-         "after the migration"),
+         "SPL-002; every law fitted, the chosen one from Distributions_LoB.csv; plots not written; the choice "
+         "helped by the decision helper (tc/decision, DHL-001)"),
     ],
     "supplementation/3 - fit_scenar_poisson.R": [
         (1, 569, "functions only (see the functions)", replaced(7), "-", ""),

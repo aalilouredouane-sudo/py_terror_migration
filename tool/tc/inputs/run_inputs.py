@@ -19,6 +19,9 @@ What each run type reads (filled through phase 1):
             Clymene STEC LoB mapping, matched with the LoBs of the ELTs and of the supplementation; with the
             supplementation, the files of the supplementation folder (miss factors, correlation with the
             property correlation, scenarios and laws, custom table), its LoB names apart from those of the ELTs
+    decision-helper  the inputs of yelt (same sheets YELT and Supplementation) but the Clymene mapping (no catfile);
+            the supplementation folder always, whatever the choice Supplementation of the sheet YELT, with
+            Distributions_LoB.csv optional (the current laws only: DH-CURRENT-LAW, tc/inputs/supplementation.py)
 
 Every problem is added to the IssueLog; what was read is returned in a dict for the step.
 """
@@ -72,7 +75,8 @@ def load_run_inputs(settings, referentials, log):
                                        known_profiles=lists["profiles"], known_targets=lists["targets"])
         data["vulnerability"] = vulnerability_tables(settings, referentials, log)
 
-    elif settings.run_type == "yelt":
+    elif settings.run_type in ("yelt", "decision-helper"):
+        decision_helper = settings.run_type == "decision-helper"
         elt_run = settings.get(YELT_SHEET, "elt_run")
         elt_info = check_previous_run(settings, YELT_SHEET, "elt_run", "elt", log)
         data["elt_run"] = elt_info
@@ -108,12 +112,13 @@ def load_run_inputs(settings, referentials, log):
                     check_class_weights(data["allocation"], data["areas"], lists["cities"], data["weights"], hazard,
                                         settings.get(YELT_SHEET, "severity_floor"), log)
         mapping_file = settings.get(YELT_SHEET, "clymene_mapping_file")
-        if mapping_file is not None:
+        if mapping_file is not None and not decision_helper:
             data["catfile_mapping"] = read_catfile_mapping(mapping_file, log)
         supplementation_folder = settings.get(SUPPLEMENTATION_SHEET, "supplementation_folder")
-        if settings.get(YELT_SHEET, "supplementation") and supplementation_folder is not None:
+        if (decision_helper or settings.get(YELT_SHEET, "supplementation")) and supplementation_folder is not None:
             data["supplementation"] = read_supplementation(
-                supplementation_folder, log, settings.get(SUPPLEMENTATION_SHEET, "property_correlation"))
+                supplementation_folder, log, settings.get(SUPPLEMENTATION_SHEET, "property_correlation"),
+                current_laws_only=decision_helper)
         if elt_info is not None:
             _check_against_elt_run(settings, data, elt_info, elt_run, log)
     return data
