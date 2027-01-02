@@ -21,6 +21,7 @@ from tc.inputs.hazard import read_hazard
 from tc.inputs.parameters import build_parameters_workbook
 from tc.inputs.weights import read_weights_file, referential_weights
 from tc.run import orchestration
+from tc.supplementation.laws import ParetoRightTruncated
 from tc.yelt.draws import GivenDraws
 from tc.yelt.elts import yelt_elts
 from tc.yelt.laws import p_sev, q_sev
@@ -89,8 +90,32 @@ def yelt_inputs(root, case, params=None, **changes):
             "full_size_yelt": "Yes" if full_yelt(params) else "No"}
     if params.get("weight_referential_file"):
         yelt["weights_file"] = params["weight_referential_file"]
-    build_parameters_workbook(inputs / PARAMETERS_FILE, values={"General": identity(params), "YELT": yelt})
+    values = {"General": identity(params), "YELT": yelt}
+    if supplemented(params):
+        yelt["supplementation"] = "Yes"
+        values["Supplementation"] = {
+            "supplementation_folder": str(supplementation_folder(root / f"supp_{case}", params)),
+            "property_correlation": float(params.get("supplementation_correlation") or 0.75),
+            "miss_factor_correlation": float(params.get("mf_correlation") or 0)}
+    build_parameters_workbook(inputs / PARAMETERS_FILE, values=values)
     return inputs
+
+
+def supplemented(params):
+    """True when the R case runs the supplementation."""
+    return str(params.get("run_supplementation", "")).strip().upper() == "TRUE" and \
+        bool(params.get("supplementation_folder"))
+
+
+def supplementation_folder(folder, params):
+    """The supplementation folder of an R case for the tool: a copy of its CSV files, the law file of the case
+    (R: the separate file supplementation_distributions) as Distributions_LoB.csv."""
+    folder.mkdir(parents=True)
+    for path in Path(params["supplementation_folder"]).glob("*.csv"):
+        shutil.copy(path, folder / path.name)
+    if params.get("supplementation_distributions"):
+        shutil.copy(params["supplementation_distributions"], folder / "Distributions_LoB.csv")
+    return folder
 
 
 def run_yelt_case(inputs, run_dir, draws=None):
@@ -108,7 +133,8 @@ def run_yelt_case(inputs, run_dir, draws=None):
 # ------------------------------------------------------------------------- R's simulation (dump_r_yelt.R)
 DUMP_COLUMNS = ("case", "peril_type", "weighting", "elt_folder", "area_folder", "hazard_folder", "weights_file",
                 "years", "severity_floor", "dqr_factor", "materiality", "start_event_id", "mapping_file", "entity",
-                "currency", "full_yelt")
+                "currency", "full_yelt", "supplementation_folder", "supplementation_format",
+                "supplementation_correlation", "mf_correlation", "distributions_file")
 
 
 def full_yelt(params):
@@ -132,7 +158,19 @@ def dump_case(case):
             "materiality": params.get("loss_materiality_threshold") or "50000",
             "start_event_id": params.get("start_event_id") or "1",
             "mapping_file": params.get("mapping_clymene_file", ""), "entity": params.get("entity_name", ""),
-            "currency": params.get("currency", ""), "full_yelt": "TRUE" if full_yelt(params) else "FALSE"}
+            "currency": params.get("currency", ""), "full_yelt": "TRUE" if full_yelt(params) else "FALSE",
+            **supplementation_columns(params)}
+
+
+def supplementation_columns(params):
+    """The supplementation columns of cases.csv of dump_r_yelt.R (empty without supplementation)."""
+    if not supplemented(params):
+        return {name: "" for name in DUMP_COLUMNS[-5:]}
+    return {"supplementation_folder": params["supplementation_folder"],
+            "supplementation_format": params.get("supplementation_format") or "English",
+            "supplementation_correlation": params.get("supplementation_correlation") or "0.75",
+            "mf_correlation": params.get("mf_correlation") or "0",
+            "distributions_file": params.get("supplementation_distributions", "")}
 
 
 def run_r_dump(rows, out):
@@ -152,9 +190,24 @@ def r_numbers(values):
 
 
 def r_draws(folder):
-    """GivenDraws of the draws R made in a case of dump_r_yelt.R."""
-    return GivenDraws(r_numbers(pd.read_csv(folder / "uniforms.csv", dtype=str)["value"]),
-                      r_numbers(pd.read_csv(folder / "normals.csv", dtype=str)["value"]))
+    """GivenDraws of the draws R made in a case of dump_r_yelt.R: the normals of the YELT, then those of the
+    supplementation when R made it."""
+    normals = [r_numbers(pd.read_csv(folder / "normals.csv", dtype=str)["value"])]
+    if (folder / "normals_supplementation.csv").exists():
+        normals.append(r_numbers(pd.read_csv(folder / "normals_supplementation.csv", dtype=str)["value"]))
+    return GivenDraws(r_numbers(pd.read_csv(folder / "uniforms.csv", dtype=str)["value"]), np.concatenate(normals))
+
+
+def r_pareto_rt_quantile(law, p):
+    """R's quantile of the Pareto right truncated law (DistributionS4): u (1 - p (1 - (u/T)^alpha))^(-1/alpha) in
+    the power form, which loses up to 1e-5 (relative) for a tiny alpha where the tool computes it exactly."""
+    return law.threshold * (1 - p * (1 - (law.threshold / law.pml) ** law.alpha)) ** (-1 / law.alpha)
+
+
+def r_arithmetic():
+    """Patch making the tool compute the Pareto RT quantile as R does: with R's draws, the supplemented YELT of R to
+    the 15th digit (validation only, the tool keeps its exact formula: r_differences.md)."""
+    return mock.patch.object(ParetoRightTruncated, "_quantile", r_pareto_rt_quantile)
 
 
 def simulation_inputs(row, referentials, log):

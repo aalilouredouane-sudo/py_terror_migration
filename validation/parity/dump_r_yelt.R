@@ -32,6 +32,15 @@
 # catfile_target_size 50000 and the return periods of yelt_generation.R line 104: R's files in YELT_full_size
 # (Complete KPI and scenario) and YELT_downsized_final/<RunID> (catfiles, convergence); downsizing_seconds.csv:
 # seconds of these lines; downsizing_error.txt: R's message if they stop (the simulation is recorded all the same).
+#
+# Supplementation (phase 7), when cases.csv has the optional columns supplementation_folder, supplementation_format,
+# supplementation_correlation, mf_correlation and distributions_file, supplementation_folder not empty: after get_YELT
+# and before the downsizing (then with Run_supplementation TRUE and R's yearly_complete), run_supplementation below:
+# the files of the R tool (supplementation/3 - *.R) in the sequence of run_yelt.R lines 248-436, with the driver
+# corrected (YELT-06, 07, 24: every RunID, every fitted then every custom LoB). Writes normals_supplementation.csv
+# (the normals R drew after set.seed(0), in their order; normals.csv keeps those of the YELT), supp_runs.csv,
+# supp_run_<k>.csv, supp_fits.csv, supp_frequency.csv, supp_empirical_<k>.csv, supp_empirical_mf_<k>.csv,
+# supplementation_seconds.csv, R's own files (Outputs/) and supplementation_error.txt if R stops (no downsizing then).
 
 suppressMessages({
   library(data.table)
@@ -131,11 +140,126 @@ if (!plain) {
   }
 }
 
+# ------------------------------------------------------------------ supplementation (phase 7)
+supp_code <- function(name) file.path(app_dir, "supplementation", name)
+hl_dist_labels <- c("1/ NB - Lognormale", "2/ NB - Weibull", "3/ NB - Generalized Pareto",
+                    "4/ NB - Pareto Right Truncated")
+hl_dist_short <- c("Lognormale", "Weibull", "Generalized Pareto", "Pareto Right Truncated")
+quiet_source <- function(path) invisible(capture.output(source(path)))
+fit_rows <- list()
+freq_rows <- list()
+# as headless/common.R: dplyr (get_AEP_OEP) and the DistributionS4 package, or its recoded fallback
+load_supplementation_packages <- function() {
+  if (!"package:dplyr" %in% search()) suppressPackageStartupMessages(library(dplyr))
+  if ("DistributionS4" %in% rownames(installed.packages())) {
+    suppressPackageStartupMessages(library(DistributionS4))
+  } else if (!"DistributionS4_fallback" %in% search()) {
+    env <- new.env(parent = globalenv())
+    sys.source(file.path(app_dir, "headless", "DistributionS4_fallback.R"), envir = env)
+    attach(env, name = "DistributionS4_fallback", warn.conflicts = FALSE)
+  }
+}
+
+# The supplementation of the R tool with the driver corrected (R tool KNOWN_ISSUES YELT-06, 07, 24): for each RunID
+# fit_frequency.R, fit_scenar_param.R, fit_scenar.R for each fitted LoB (the law of the distributions file, as
+# run_yelt.R suppp_button), fit_custom.R once for each custom LoB, save_inputs.R; then random_loss_generator.R for
+# every RunID. With one RunID and fitted LoBs only, or one custom LoB only, it is the sequence of run_yelt.R.
+run_supplementation <- function(k) {
+  eval(quote({
+    Input_parameters <- list(PARAMETER = character(0), VALUE = character(0))
+    quiet_source(file.path(app_dir, "yelt", "3 - random_loss_generatorF.R"))      # as run_yelt.R line 225
+    quiet_source(supp_code("3 - generalfunctions.R"))
+    set.seed(0)
+    I.Main$Folder <- cases$supplementation_folder[k]
+    Input.format <- cases$supplementation_format[k]
+    GP <- list(input = switch(Input.format, "English" = list(sep = ",", dec = "."),
+                              "French" = list(sep = ";", dec = ","), "German" = list(sep = ";", dec = ".")))
+    corr_prop_oth <- as.double(cases$supplementation_correlation[k])
+    mf_correlation <- as.double(cases$mf_correlation[k])
+    dist_choices <- NULL
+    if (!is.na(cases$distributions_file[k]) && nzchar(cases$distributions_file[k])) {
+      dist_choices <- read.csv(cases$distributions_file[k], stringsAsFactors = FALSE, colClasses = "character",
+                               strip.white = TRUE)
+      dist_choices$Label <- ifelse(dist_choices$Dist %in% hl_dist_labels, dist_choices$Dist,
+                                   hl_dist_labels[match(dist_choices$Dist, hl_dist_short)])
+    }
+    quiet_source(supp_code("3 - datatreatment.R"))
+    fit_rows <- list()          # (evaluated in the global environment)
+    freq_rows <- list()
+    for (run_indice in seq_along(Zones_simu_results)) {
+      LoB_step1 <- 0
+      LoB_step2 <- 0
+      quiet_source(supp_code("3 - fit_frequency.R"))
+      quiet_source(supp_code("3 - fit_scenar_param.R"))
+      quiet_source(supp_code("3 - fit_scenar_poisson.R"))
+      quiet_source(supp_code("3 - fit_scenar_negbin.R"))
+      quiet_source(supp_code("3 - scenar_graphicalfunctions.R"))
+      run_name <- names(Zones_simu_results)[run_indice]
+      base <- I.Frequency$Scenarios
+      freq_rows[[length(freq_rows) + 1]] <- data.table(run = run_name, lob = "", distribution = base$Distribution,
+                                                        mean = hex(base$fit$mean), var = hex(base$fit$var),
+                                                        p1 = "<NA>", p2 = "<NA>")
+      for (LoB_step1 in seq_along(lob_names_fit)) {
+        quiet_source(supp_code("3 - fit_scenar.R"))
+        choice <- dist_choices$Label[dist_choices$LoBName == lob_names_fit[LoB_step1]]
+        LoB_tmp$Distribution <- choice
+        LoB_tmp$Sev <- fits[[as.integer(substr(choice, 1, 1))]]$Sev
+        LoB_tmp$fits <- fits
+        I.Severity$Scenarios$LoBs <- c(I.Severity$Scenarios$LoBs, list(LoB_tmp))
+        record_lob(run_name, LoB_tmp, fits)
+      }
+      LoB_step1 <- length(lob_names_fit) + 1
+      LoB_step2 <- 1
+      while (LoB_step2 <= length(lob_names_custom)) {
+        quiet_source(supp_code("3 - fit_custom.R"))        # increments LoB_step2 itself (once: YELT-24 corrected)
+        record_lob(run_name, I.Severity$Scenarios$LoBs[[length(I.Severity$Scenarios$LoBs)]], list())
+      }
+      quiet_source(supp_code("3 - save_inputs.R"))
+    }
+    quiet_source(supp_code("3 - random_loss_generator.R"))
+  }), envir = globalenv())
+}
+
+record_lob <- function(run_name, lob, fits) {
+  freq <- get.parameter(lob$Freq$Freq, type = "class")
+  freq_rows[[length(freq_rows) + 1]] <<- data.table(run = run_name, lob = lob$LoB, distribution = lob$Freq$Distribution,
+                                                    mean = hex(freq[1]), var = "<NA>", p1 = hex(freq[1]),
+                                                    p2 = if (length(freq) > 1) hex(freq[2]) else "<NA>")
+  if (length(fits) == 0) return(invisible())
+  for (i in seq_along(fits)) {
+    fit <- fits[[i]]
+    ok <- !identical(fit$Sev, "Error")
+    values <- if (ok) get.parameter(fit$Sev, type = "class") else numeric(0)
+    fit_rows[[length(fit_rows) + 1]] <<- data.table(
+      run = run_name, lob = lob$LoB, index = i, display = fit$Display, chosen = substr(lob$Distribution, 1, 1) == i,
+      names = paste(names(values), collapse = "|"), values = paste(hex(values), collapse = "|"),
+      error = if (ok) hex(fit$Error) else "Error",
+      share = if (ok) hex(as.numeric(fit$Share_losses_above_PML)) else "Error")
+  }
+}
+
+# supp_runs.csv, supp_run_<k>.csv (the YELT with the supplemented LoBs), supp_fits.csv, supp_frequency.csv,
+# supp_empirical_<k>.csv and supp_empirical_mf_<k>.csv (correlations of the simulated normals)
+write_supplementation <- function() {
+  fwrite(data.table(k = seq_along(yearly_complete), run = names(yearly_complete)),
+         file.path(global_output, "supp_runs.csv"))
+  for (i in seq_along(yearly_complete)) {
+    write_hex(yearly_complete[[i]], file.path(global_output, sprintf("supp_run_%d.csv", i)))
+    for (kind in c("", "_mf")) {
+      m <- get(paste0("empirical_correlation_matrix", kind))[[names(yearly_complete)[i]]]
+      fwrite(data.table(name = rownames(m), matrix(hex(m), nrow(m), dimnames = list(NULL, colnames(m)))),
+             file.path(global_output, sprintf("supp_empirical%s_%d.csv", kind, i)))
+    }
+  }
+  fwrite(rbindlist(fit_rows), file.path(global_output, "supp_fits.csv"))
+  fwrite(rbindlist(freq_rows), file.path(global_output, "supp_frequency.csv"))
+}
+
 for (k in seq_len(nrow(cases))) {
   case <- cases$case[k]
   global_output <- file.path(out_dir, case)
   dir.create(file.path(global_output, "Inputs"), showWarnings = FALSE, recursive = TRUE)
-  unlink(file.path(global_output, "error.txt"))
+  unlink(file.path(global_output, c("error.txt", "supplementation_error.txt", "downsizing_error.txt")))
   expo_data_path <- cases$elt_folder[k]
   geog_area <- cases$area_folder[k]
   hazard_gen <- cases$hazard_folder[k]
@@ -169,17 +293,50 @@ for (k in seq_len(nrow(cases))) {
     NULL
   }, error = function(e) conditionMessage(e))
   fwrite(data.table(seconds = proc.time()[["elapsed"]] - started), file.path(global_output, "seconds.csv"))
-  downsize <- is.null(outcome) && "mapping_file" %in% names(cases) && nzchar(cases$mapping_file[k])
+  supplemented <- FALSE
+  with_supplementation <- "supplementation_folder" %in% names(cases) && !is.na(cases$supplementation_folder[k]) &&
+    nzchar(cases$supplementation_folder[k])
+  if (is.null(outcome) && with_supplementation) {
+    Zones_simu_results <- result
+    entity_name <- cases$entity[k]
+    local_currency <- cases$currency[k]
+    load_supplementation_packages()
+    normals_before <- length(recorded_n)
+    supplementation_started <- proc.time()[["elapsed"]]
+    supplementation_outcome <- tryCatch({
+      run_supplementation(k)
+      NULL
+    }, error = function(e) conditionMessage(e))
+    fwrite(data.table(seconds = proc.time()[["elapsed"]] - supplementation_started),
+           file.path(global_output, "supplementation_seconds.csv"))
+    if (!plain) {
+      added <- if (length(recorded_n) > normals_before) unlist(recorded_n[(normals_before + 1):length(recorded_n)])
+               else numeric(0)
+      fwrite(data.table(value = hex(added)), file.path(global_output, "normals_supplementation.csv"))
+      if (normals_before < length(recorded_n)) recorded_n <- recorded_n[seq_len(normals_before)]
+    }
+    if (is.null(supplementation_outcome)) {
+      supplemented <- TRUE
+      if (!plain) write_supplementation()
+    } else {
+      writeLines(supplementation_outcome, file.path(global_output, "supplementation_error.txt"))
+    }
+  }
+  downsize <- is.null(outcome) && "mapping_file" %in% names(cases) && nzchar(cases$mapping_file[k]) &&
+    (supplemented || !with_supplementation)
   if (downsize) {
     zones_of_simulation <- recorded_zones
     Zones_simu_results <- result
-    Run_supplementation <- FALSE
+    Run_supplementation <- supplemented
+    if (supplemented)
+      Harp_Pure_property_LoBS <- setdiff(colnames(result[[1]]), c("EVENTID", "YEAR", "AREA", "LAT", "LON", "TNT",
+                                                                  "TOTAL_LOSS"))
     save_YELT_full_size <- "full_yelt" %in% names(cases) && toupper(cases$full_yelt[k]) == "TRUE"
     catfile_target_size <- 50000
     mapping_clymene_catfile <- cases$mapping_file[k]
     entity_name <- cases$entity[k]
     local_currency <- cases$currency[k]
-    eval_lines(generation[104])
+    if (!supplemented) eval_lines(generation[104])     # with the supplementation, RP of random_loss_generator.R line 37
     path_dwzd_YELT <- file.path(global_output, "YELT_downsized_final")
     dir.create(path_dwzd_YELT, showWarnings = FALSE, recursive = TRUE)
     downsizing_started <- proc.time()[["elapsed"]]

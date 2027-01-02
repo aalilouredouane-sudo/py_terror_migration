@@ -5,8 +5,9 @@
     figures         mean of the AEP, standard deviation (n - 1), frequency of the years with a loss, AEP and OEP
                     of each return period (tc.downsizing.years.return_period_values), AEP 200, STEC = AEP 200 -
                     mean, on the 50,000 downsized years (as R: the years of the catfiles)
-    levels          total        property (the LoBs of the ELTs), supplement (the LoBs of the supplementation:
-                                 0 until phase 7, as R without supplementation) and complete, R's Summary_RunID
+    levels          total        property (the catfile LoBs of the LoBs of the ELTs), supplement (those of the LoBs
+                                 of the supplementation; without supplementation: 0, the property part is the
+                                 complete one, as R) and complete, R's Summary_RunID
                     catfile_lob  each <Segment>_<LobSTEC>, R's "AEP at [lob x segment level]"
                     stec_lob     each LobSTEC, the sum of its catfile LoBs of every segment, R's "AEP at lob
                                  level" (R takes the columns by a text search: corrected, YELT-37)
@@ -23,7 +24,8 @@ import numpy as np
 
 from tc.common.csv_format import fwrite_number, fwrite_text
 from tc.downsizing.lobs import stec_lob_groups
-from tc.downsizing.years import RETURN_PERIODS, STEC_RETURN_PERIOD, mean, return_period_values
+from tc.downsizing.years import (RETURN_PERIODS, STEC_RETURN_PERIOD, SUPPLEMENTATION_RETURN_PERIODS, mean,
+                                 return_period_values)
 
 TOTAL, CATFILE_LOB, STEC_LOB = "total", "catfile_lob", "stec_lob"
 PROPERTY, SUPPLEMENT, COMPLETE = "property", "supplement", "complete"
@@ -51,42 +53,66 @@ def yearly_table(table, columns, n_years):
     return aep, oep
 
 
-def figures(aep, oep):
+def figures(aep, oep, return_periods=RETURN_PERIODS):
     """The figures of one yearly loss series."""
-    aep_values = return_period_values(aep)
+    aep_values = return_period_values(aep, return_periods)
     series_mean = mean(aep)
-    aep_200 = aep_values[RETURN_PERIODS.index(STEC_RETURN_PERIOD)]
+    aep_200 = aep_values[return_periods.index(STEC_RETURN_PERIOD)]
     return {"mean": series_mean, "sd": float(np.std(aep, ddof=1)), "non_zero_frequency": float(np.mean(aep > 0)),
-            "aep_200": aep_200, "stec": aep_200 - series_mean, "aep": aep_values, "oep": return_period_values(oep)}
+            "aep_200": aep_200, "stec": aep_200 - series_mean, "aep": aep_values,
+            "oep": return_period_values(oep, return_periods)}
 
 
-def zero_figures():
+def zero_figures(return_periods=RETURN_PERIODS):
     """The figures of a part without LoB (the supplement without supplementation, R: zeros)."""
-    return {**{name: 0.0 for name in STATISTICS}, "aep": [0.0] * len(RETURN_PERIODS),
-            "oep": [0.0] * len(RETURN_PERIODS)}
+    return {**{name: 0.0 for name in STATISTICS}, "aep": [0.0] * len(return_periods),
+            "oep": [0.0] * len(return_periods)}
 
 
-def run_figures(table, kept, mapping, n_years):
+def part_lobs(mapping, clymene_lobs):
+    """The catfile LoBs of the rows of the mapping whose Clymene LoB is in clymene_lobs (R Pure_property_LoBS and
+    supplementation_lobs, report_downsizing.R lines 66-75), in the order of the mapping."""
+    return list(dict.fromkeys(f"{row['segment']}_{row['lobstec']}" for row in mapping.rows
+                              if row["clymene_lob"] in set(clymene_lobs)))
+
+
+def part_figures(table, lobs, kept, n_years, return_periods):
+    """The figures of the sum of some catfile LoBs (R: TOTAL_LOSS of these columns, then as the complete part)."""
+    summed = table[["YEAR"]].assign(_part=table[lobs].to_numpy(dtype=float).sum(axis=1))
+    aep, oep = yearly_table(summed, ["_part"], n_years)
+    return figures(aep[kept - 1, 0], oep[kept - 1, 0], return_periods)
+
+
+def run_figures(table, kept, mapping, n_years, supplement_lobs=()):
     """[(level, name, figures)] of a RunID on the downsized years. table: its YELT in catfile LoBs (with
-    TOTAL_LOSS), kept: the years of the catfiles (tc.downsizing.years.downsized_years)."""
+    TOTAL_LOSS), kept: the years of the catfiles (tc.downsizing.years.downsized_years), supplement_lobs: the Clymene
+    LoBs of the supplementation (none: the property part is the complete one, the supplement part 0, as R; with
+    them, the return periods of R's supplementation, SUPPLEMENTATION_RETURN_PERIODS)."""
+    periods = SUPPLEMENTATION_RETURN_PERIODS if supplement_lobs else RETURN_PERIODS
     lobs = mapping.catfile_lobs()
     aep, oep = yearly_table(table, lobs + ["TOTAL_LOSS"], n_years)
     aep, oep = aep[kept - 1], oep[kept - 1]
-    complete = figures(aep[:, -1], oep[:, -1])
-    results = [(TOTAL, PROPERTY, complete), (TOTAL, SUPPLEMENT, zero_figures()), (TOTAL, COMPLETE, complete)]
-    results += [(CATFILE_LOB, lob, figures(aep[:, i], oep[:, i])) for i, lob in enumerate(lobs)]
+    complete = figures(aep[:, -1], oep[:, -1], periods)
+    if supplement_lobs:
+        property_lobs = [row["clymene_lob"] for row in mapping.rows if row["clymene_lob"] not in set(supplement_lobs)]
+        parts = [(TOTAL, PROPERTY, part_figures(table, part_lobs(mapping, property_lobs), kept, n_years, periods)),
+                 (TOTAL, SUPPLEMENT, part_figures(table, part_lobs(mapping, supplement_lobs), kept, n_years, periods))]
+    else:
+        parts = [(TOTAL, PROPERTY, complete), (TOTAL, SUPPLEMENT, zero_figures())]
+    results = parts + [(TOTAL, COMPLETE, complete)]
+    results += [(CATFILE_LOB, lob, figures(aep[:, i], oep[:, i], periods)) for i, lob in enumerate(lobs)]
     # the OEP of a STEC LoB is the largest event of the sum of its catfile LoBs: from the events, not the years
     for stec_lob, members in stec_lob_groups(mapping).items():
         summed = table[["YEAR"]].assign(_lob=table[members].to_numpy(dtype=float).sum(axis=1))
         lob_aep, lob_oep = yearly_table(summed, ["_lob"], n_years)
-        results.append((STEC_LOB, stec_lob, figures(lob_aep[kept - 1, 0], lob_oep[kept - 1, 0])))
+        results.append((STEC_LOB, stec_lob, figures(lob_aep[kept - 1, 0], lob_oep[kept - 1, 0], periods)))
     return results
 
 
-def figures_csv(results):
+def figures_csv(results, return_periods=RETURN_PERIODS):
     """RunID_<run>_AEP_OEP.csv: level, name, the statistics, then AEP_<RP> and OEP_<RP>."""
-    header = (["level", "name", *STATISTICS] + [f"AEP_{rp}" for rp in RETURN_PERIODS]
-              + [f"OEP_{rp}" for rp in RETURN_PERIODS])
+    header = (["level", "name", *STATISTICS] + [f"AEP_{rp}" for rp in return_periods]
+              + [f"OEP_{rp}" for rp in return_periods])
     lines = [",".join(header)]
     for level, name, values in results:
         numbers = [values[key] for key in STATISTICS] + values["aep"] + values["oep"]

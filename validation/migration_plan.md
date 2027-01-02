@@ -158,7 +158,7 @@ proven.
 | 4 | `phase-4-elt` | `elt/`: area grids, exposed sites (section 3.2), losses per point × TNT × LoB for the three perils; spatial index, vectorised numpy, deterministic parallelism; completeness control; exact parity on ELT-01 to ELT-20; ELT benchmark |
 | 5 | `phase-5-yelt` | hazard and YELT simulation: frequency (Poisson / NegBin) and correlation, allocation to areas, epicentres (weighting 0 and 1), TNT draws (uniform + GPD mixture, floor, cap), linear interpolation only, PGF / PEA / DQR, materiality threshold; random generator as in section 4 |
 | 6 | `phase-6-downsizing` | downsizing to 50 000 years, YEAR / EVENTID renumbering, catfiles f1 / f2 per segment, pool property and Clymene, AEP / OEP / STEC, KPI; catfiles identical to R for a given YELT |
-| 7 | `phase-7-supplementation` | **copy** of the multiline supplementation modules into `tc/supplementation/` (no link between the two tools), TC specifics (property / non-property correlation, insertion by rank, several RunIDs, custom LoBs); Decision Helper as in the multiline tool |
+| 7 | `phase-7-supplementation` | **copy** of the multiline supplementation modules into `tc/supplementation/` (no link between the two tools), TC specifics (property / non-property correlation, insertion by rank, several RunIDs, custom LoBs); Decision Helper as in the multiline tool (`tc/decision/`, the frequency of each RunID from its simulated YELT) |
 | 8 | `phase-8-reports` | `report.html` per run (as the multiline tool, plus maps: exposure, grid points, ELT losses, weighted map), `summary.xlsx` |
 | 9 | `phase-9-delivery` | end-to-end parity on the 145 cases, templates and examples, packaging (wheel zips, portable Python), documentation, non-regression test, archiving of `validation/` in a tag |
 

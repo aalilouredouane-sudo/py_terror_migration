@@ -5,7 +5,7 @@ The workbook is filled once per entity and peril. Each run type reads only its s
     import            General + Import
     elt               General + ELT
     yelt              General + YELT (+ Supplementation when the supplementation is asked)
-    decision-helper   General + Supplementation
+    decision-helper   General + YELT + Supplementation (the YELT is simulated for the frequency)
 
 Sheets:
     Read me          how to fill the workbook, colours and checks (not read by the tool)
@@ -296,14 +296,14 @@ RUN_TYPE_SHEETS = {
     "import": (GENERAL_SHEET, IMPORT_SHEET),
     "elt": (GENERAL_SHEET, ELT_SHEET),
     "yelt": (GENERAL_SHEET, YELT_SHEET, SUPPLEMENTATION_SHEET),
-    "decision-helper": (GENERAL_SHEET, SUPPLEMENTATION_SHEET),
+    "decision-helper": (GENERAL_SHEET, YELT_SHEET, SUPPLEMENTATION_SHEET),
 }
 
 SHEET_TITLES = {
     GENERAL_SHEET: ("GENERAL", "Read by every run: the entity and the peril of the input folder."),
     IMPORT_SHEET: ("IMPORT", "Read by: python main.py <inputs> <outputs> import (and import mapping=yes)."),
     ELT_SHEET: ("ELT", "Read by: python main.py <inputs> <outputs> elt."),
-    YELT_SHEET: ("YELT", "Read by: python main.py <inputs> <outputs> yelt."),
+    YELT_SHEET: ("YELT", "Read by: python main.py <inputs> <outputs> yelt, and by decision-helper."),
     SUPPLEMENTATION_SHEET: ("SUPPLEMENTATION", "Read by the yelt run when Supplementation = Yes (sheet YELT), and "
                                                "by python main.py <inputs> <outputs> decision-helper."),
 }
@@ -512,7 +512,8 @@ README = (
     ("sheet", GENERAL_SHEET, "entity, peril, currency: read by every run. Fill it first."),
     ("sheet", IMPORT_SHEET, "the Clymene o-files and the mapping of the sites (run import)."),
     ("sheet", ELT_SHEET, "the import run to use, the areas and the model settings (run elt)."),
-    ("sheet", YELT_SHEET, "the ELT run to use, hazard, simulation settings, catfile (run yelt)."),
+    ("sheet", YELT_SHEET, "the ELT run to use, hazard, simulation settings, catfile (run yelt, and run "
+                          "decision-helper for the frequency of the supplemented LoBs)."),
     ("sheet", SUPPLEMENTATION_SHEET, "the LoBs added to the catfiles (run yelt with Supplementation = Yes, and run "
                                      "decision-helper)."),
     ("text", "Fill the sheets of the runs you launch, until the status at the top of each sheet shows ✔. The cells "
